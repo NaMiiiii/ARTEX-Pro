@@ -29,7 +29,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
@@ -37,6 +36,16 @@ import type { SecuritySkill, SecuritySkillDetail, SecuritySkillInput } from "@/l
 
 // 常用 agent 快捷项（与平台 agents 目录一致）
 const AGENT_PRESETS = ["mainagent", "worker", "planner", "auto"] as const;
+
+/**
+ * 剥离 SKILL.md 头部的 YAML frontmatter（--- ... ---）。frontmatter 元数据
+ * （name/description）已在对话框头部与卡片字段展示，正文渲染时去掉，
+ * 否则会被 Markdown 当普通段落渲染成一大段杂乱文本。
+ */
+function stripFrontmatter(content: string): string {
+  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(content.trimStart());
+  return m ? content.trimStart().slice(m[0].length).trimStart() : content;
+}
 
 interface SkillFormState {
   name: string;
@@ -455,11 +464,11 @@ export default function SkillsPage() {
             </DialogTitle>
             <DialogDescription className="text-xs">{viewing?.description}</DialogDescription>
           </DialogHeader>
-          <ScrollArea className="max-h-[60vh] rounded-md border p-4">
-            <div className="text-sm">
-              <Markdown text={viewing?.content ?? ""} />
+          <div className="max-h-[60vh] overflow-y-auto rounded-md border p-4 [overflow-wrap:break-word]">
+            <div className="min-w-0 text-sm">
+              <Markdown text={stripFrontmatter(viewing?.content ?? "")} />
             </div>
-          </ScrollArea>
+          </div>
         </DialogContent>
       </Dialog>
 
