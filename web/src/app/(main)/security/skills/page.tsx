@@ -302,8 +302,8 @@ export default function SkillsPage() {
 
       {/* 新建/编辑对话框 */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
+        <DialogContent className="flex h-[82vh] w-[68vw] max-w-[960px] sm:max-w-[960px] flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{editing ? "编辑技能" : "新增技能"}</DialogTitle>
             <DialogDescription className="text-xs">
               {editing?.source === "built-in"
@@ -311,7 +311,7 @@ export default function SkillsPage() {
                 : "agentskills.io 规范：frontmatter 含 name 与 description 的 markdown 正文"}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3">
+          <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pr-1">
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label className="text-xs">
@@ -427,7 +427,7 @@ export default function SkillsPage() {
                 )}
               </Label>
               <Textarea
-                className="min-h-[280px] font-mono text-xs"
+                className="min-h-[45vh] font-mono text-xs leading-relaxed"
                 value={form.content}
                 placeholder={"---\nname: my-skill\ndescription: |\n  技能描述\n---\n\n# 技能标题\n\n## 使用说明\n..."}
                 onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))}
@@ -447,7 +447,7 @@ export default function SkillsPage() {
 
       {/* 查看对话框 */}
       <Dialog open={!!viewing} onOpenChange={(v) => !v && setViewing(null)}>
-        <DialogContent className="flex h-[82vh] w-[90vw] max-w-[1280px] sm:max-w-[1280px] flex-col overflow-hidden">
+        <DialogContent className="flex h-[82vh] w-[68vw] max-w-[960px] sm:max-w-[960px] flex-col overflow-hidden">
           <DialogHeader className="shrink-0">
             <DialogTitle className="flex flex-wrap items-center gap-2 text-lg">
               <span className="font-mono">{viewing?.name}</span>
