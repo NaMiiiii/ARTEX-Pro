@@ -37,6 +37,8 @@ tools/godzilla-bridge/build/
 !/docs/2026-11-27-网络空间搜索引擎.md
 !/docs/2026-12-02-LLM异常暂停与通知.md
 !/docs/2026-12-14-Jmg管理使用说明.md
+!/docs/2026-12-14-webshell管理使用说明.md
+!/docs/漏洞流量证据.md
 
 # os
 .DS_Store
@@ -63,8 +65,8 @@ Thumbs.db
 /jwt.key
 cyberspace-search.key
 
-# Docker 部署生成的本地环境（含密码/密钥，不提交）
-.env
+# Docker 部署生成的本地环境（私有仓库，随仓库分发以便直接部署）
+# .env
 
 # 调度器运行/模拟产生的事件日志（测试产物，不提交）
 *-events.csv
@@ -78,8 +80,8 @@ cyberspace-search.key
 docx-report-mcp/.venv/
 .venv/
 
-# WorkBuddy 会话/记忆数据（本地工作状态，不入库）
-.workbuddy/
+# WorkBuddy 会话/记忆数据（私有仓库，随仓库分发）
+# .workbuddy/
 
 # 本机 Docker 卷覆盖（指向 external volume，其他机器不可用，不入库）
 docker-compose.override.yml
