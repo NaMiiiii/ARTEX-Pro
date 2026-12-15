@@ -16,6 +16,11 @@ services:
 
   artex:
     image: ghcr.io/wpsec/artex-pro:${ARTEX_TAG:-latest}
+    # 源码构建（Windows/无预构建镜像时使用）：docker compose up -d --build
+    # 本地已有 image 时 up 不会触发重建，行为不变。
+    build:
+      context: .
+      dockerfile: Dockerfile
     depends_on:
       postgres:
         condition: service_healthy

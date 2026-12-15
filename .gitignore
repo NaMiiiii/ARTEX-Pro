@@ -24,12 +24,10 @@ web/next-env.d.ts
 *.swp
 *.swo
 
-# Jmg worker：依赖 JAR 与编译产物不入库
-tools/jmg-bridge/lib/*.jar
+# Jmg worker：编译产物不入库（lib 下的 jmg-gui JAR 是 Docker 构建必需输入，保留入库）
 tools/jmg-bridge/build/
 
-# 哥斯拉 webshell worker：依赖 JAR 与编译产物不入库
-tools/godzilla-bridge/lib/*.jar
+# 哥斯拉 webshell worker：编译产物不入库（lib 下的 Godzilla JAR 是 Docker 构建必需输入，保留入库）
 tools/godzilla-bridge/build/
 
 # docs
