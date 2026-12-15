@@ -1972,9 +1972,44 @@ export interface GodzillaBasicsResult {
   basicsInfo?: string;
 }
 
-/** 哥斯拉连接记录（服务端自动保存；不含凭据）。 */
-export interface GodzillaRecord {
+// ── 安全管理 → Skill技能库（仅记录，按 Agent 授权可见） ──
+
+/** 技能记录（列表视图；content 全文仅在详情返回）。 */
+export interface SecuritySkill {
   id: string;
+  name: string;
+  displayName: string;
+  description: string;
+  version: string;
+  spec: string;
+  source: "built-in" | "custom";
+  authorizedAgents: string[];
+  contentLength: number;
+  contentPreview: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 技能详情（含 content 全文）。 */
+export interface SecuritySkillDetail extends SecuritySkill {
+  content: string;
+}
+
+/** 技能创建/编辑输入。 */
+export interface SecuritySkillInput {
+  name: string;
+  displayName: string;
+  description: string;
+  version: string;
+  spec: string;
+  authorizedAgents: string[];
+  content: string;
+  enabled: boolean;
+}
+
+/** 哥斯拉连接记录（服务端自动保存；不含凭据）。 */
+export interface GodzillaRecord {  id: string;
   taskId: string;
   assetId: number;
   url: string;

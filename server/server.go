@@ -730,6 +730,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/security/jmg/health", s.jmgHealth)
 	mux.HandleFunc("GET /api/security/jmg/artifacts/{id}", s.jmgDownload)
 
+	// 安全管理 → Skill技能库：仅记录（CRUD），不关联 MCP，按 Agent 授权可见
+	mux.HandleFunc("GET /api/security/skills", s.securitySkillList)
+	mux.HandleFunc("POST /api/security/skills", s.securitySkillCreate)
+	mux.HandleFunc("GET /api/security/skills/{id}", s.securitySkillGet)
+	mux.HandleFunc("PATCH /api/security/skills/{id}", s.securitySkillUpdate)
+	mux.HandleFunc("DELETE /api/security/skills/{id}", s.securitySkillDelete)
+
 	// 安全管理 → webshell管理：哥斯拉有状态会话（JWT 保护，auth.go 仅放行 /api/auth/* 与 /api/health）
 	mux.HandleFunc("GET /api/security/godzilla/options", s.gzOptions)
 	mux.HandleFunc("GET /api/security/godzilla/health", s.gzHealth)

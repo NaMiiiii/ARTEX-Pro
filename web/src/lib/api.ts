@@ -97,6 +97,9 @@ import type {
   NotificationMeta,
   PromptVar,
   PromptVersion,
+  SecuritySkill,
+  SecuritySkillDetail,
+  SecuritySkillInput,
   SessionTokenUsage,
   Settings,
   Severity,
@@ -1511,6 +1514,14 @@ export const api = {
   jmgDownload: (id: string, taskId: string, filename: string) =>
     downloadBinary(`/security/jmg/artifacts/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`, filename),
 
+  // ---- 安全管理 → Skill技能库（仅记录，按 Agent 授权可见） ----
+  securitySkills: () => get<{ skills: SecuritySkill[] }>("/security/skills").then((r) => arr(r.skills)),
+  securitySkill: (id: string) => get<SecuritySkillDetail>(`/security/skills/${encodeURIComponent(id)}`),
+  securitySkillCreate: (s: SecuritySkillInput) => post<{ id: string }>("/security/skills", s),
+  securitySkillUpdate: (id: string, s: Partial<SecuritySkillInput>) =>
+    patch<{ updated: boolean }>(`/security/skills/${encodeURIComponent(id)}`, s),
+  securitySkillDelete: (id: string) => del<{ deleted: boolean }>(`/security/skills/${encodeURIComponent(id)}`),
+
   // ---- 安全管理 → webshell管理（哥斯拉特战版） ----
   godzillaOptions: () => get<GodzillaOptions>("/security/godzilla/options"),
   godzillaHealth: () => get<{ worker: "ok" | "unavailable" }>("/security/godzilla/health"),
@@ -1584,7 +1595,12 @@ export const api = {
     ),
   godzillaExec: (sessionId: string, command: string) =>
     post<GodzillaExecResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/exec`, { command }),
-  godzillaSQL: (sessionId: string, sql: string, database: string, dbInfo?: Partial<GodzillaDbInfo> & { databaseType?: string }) =>
+  godzillaSQL: (
+    sessionId: string,
+    sql: string,
+    database: string,
+    dbInfo?: Partial<GodzillaDbInfo> & { databaseType?: string },
+  ) =>
     post<GodzillaSQLResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/sql`, {
       sql,
       database,

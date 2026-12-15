@@ -320,6 +320,8 @@ ON CONFLICT (name) DO NOTHING`,
 	if err := d.seedBuiltinSkillVisibility(); err != nil {
 		return fmt.Errorf("seed skill visibility: %w", err)
 	}
+	// 安全管理 → Skill 技能库：内置技能种子（vshell-operator 等），幂等同步。
+	ensureBuiltinSecuritySkillsLogged(d)
 	if err := d.seedDefaultInterceptRules(); err != nil {
 		return fmt.Errorf("seed intercept rules: %w", err)
 	}

@@ -1588,3 +1588,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_godzilla_records_conn
     ON godzilla_records(task_id, url, pass, payload, cryption);
 CREATE INDEX IF NOT EXISTS idx_godzilla_records_task
     ON godzilla_records(task_id, updated_at DESC);
+
+-- ============================================================
+-- 安全管理 → Skill 技能库：agent 可执行的攻击手册/操作手册记录。
+-- 仅记录：内容是 markdown（agentskills.io 规范，含 frontmatter），
+-- 不关联 MCP、不注册执行器；按 Agent 授权可见（authorized_agents）。
+-- ============================================================
+CREATE TABLE IF NOT EXISTS security_skills (
+    id                BIGSERIAL PRIMARY KEY,
+    name              TEXT NOT NULL,
+    display_name      TEXT NOT NULL DEFAULT '',
+    description       TEXT NOT NULL DEFAULT '',
+    version           TEXT NOT NULL DEFAULT '1.0.0',
+    spec              TEXT NOT NULL DEFAULT 'agentskills.io',
+    source            TEXT NOT NULL DEFAULT 'custom',      -- built-in | custom
+    authorized_agents TEXT NOT NULL DEFAULT '[]',          -- JSON 数组：可见的 agent key
+    content           TEXT NOT NULL DEFAULT '',            -- SKILL.md 全文（含 frontmatter）
+    enabled           BOOLEAN NOT NULL DEFAULT true,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_security_skills_name
+    ON security_skills(name);
+CREATE INDEX IF NOT EXISTS idx_security_skills_updated
+    ON security_skills(updated_at DESC);
