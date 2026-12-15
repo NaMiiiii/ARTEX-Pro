@@ -45,6 +45,9 @@ public final class GenerationService {
             new InjectorGenerator().makeInjector(cfg);
 
             GenerateResponse resp = new GenerateResponse();
+
+            // XALAN gadget 兼容性修复：外部 xalan 父类被 TemplatesImpl 拒绝，重写为 JDK 内置父类
+            boolean xalanFixed = xalanSuperclassFixup(cfg, r.gadgetType);
             resp.format = r.outputFormat;
 
             if (r.exprEncoder != null) {
@@ -76,6 +79,9 @@ public final class GenerationService {
 
             resp.connectionInfo = buildConnectionInfo(cfg, r);
             resp.debug = buildDebug(cfg);
+            if (xalanFixed) {
+                resp.debug.put("xalanSuperclassFixup", "外部 xalan 父类已重写为 JDK 内置 AbstractTranslet");
+            }
             return resp;
         } catch (WorkerError we) {
             throw we;
@@ -88,6 +94,34 @@ public final class GenerationService {
             resetDefaultClassPool();
             if (tmpDir != null) deleteRecursively(tmpDir);
         }
+    }
+
+    /**
+     * XALAN gadget 兼容性修复：jmg XALAN_AbstractTranslet 生成的注入器继承外部 xalan 包
+     * (org.apache.xalan.xsltc.runtime.AbstractTranslet)，TemplatesImpl 只认 JDK 内置父类。
+     * 重写注入器字节码父类引用与方法体 super 调用为 JDK 内置 AbstractTranslet（API 二进制兼容）。
+     * 表达式封装与所有输出格式分支共享 cfg.injectorBytes，此处置一次全路径生效。
+     */
+    private boolean xalanSuperclassFixup(AbstractConfig cfg, String gadgetType) {
+        if (!Constants.GADGET_XALAN_TRANSLET.equals(gadgetType)) {
+            return false;
+        }
+        byte[] injector = cfg.getInjectorBytes();
+        if (injector == null || injector.length < 8) {
+            return false;
+        }
+        // 直接重写（对非 XALAN 父类是无害的幂等操作），以字节是否变化判定修复
+        byte[] fixed = GadgetFixup.rewriteXalanSuperclass(injector);
+        if (fixed == null) {
+            System.err.println("[jmg] XALAN 注入器父类重写失败，保持原产物");
+            return false;
+        }
+        if (java.util.Arrays.equals(fixed, injector)) {
+            return false;
+        }
+        cfg.setInjectorBytes(fixed);
+        cfg.setInjectorBytesLength(fixed.length);
+        return true;
     }
 
     private AbstractConfig buildConfig(GenerateRequest r, File tmpDir) throws WorkerError {
