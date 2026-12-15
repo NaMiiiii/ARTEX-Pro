@@ -447,9 +447,9 @@ export default function SkillsPage() {
 
       {/* 查看对话框 */}
       <Dialog open={!!viewing} onOpenChange={(v) => !v && setViewing(null)}>
-        <DialogContent className="max-w-5xl">
-          <DialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
+        <DialogContent className="flex h-[82vh] w-[90vw] max-w-[1280px] sm:max-w-[1280px] flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
+            <DialogTitle className="flex flex-wrap items-center gap-2 text-lg">
               <span className="font-mono">{viewing?.name}</span>
               {viewing?.source === "built-in" && (
                 <Badge variant="secondary" className="text-xs">
@@ -459,14 +459,14 @@ export default function SkillsPage() {
               <Badge variant="outline" className="text-xs">
                 v{viewing?.version}
               </Badge>
-              <span className="text-xs font-normal text-muted-foreground">
+              <span className="text-sm font-normal text-muted-foreground">
                 授权：{(viewing?.authorizedAgents ?? []).join(", ") || "未授权"}
               </span>
             </DialogTitle>
-            <DialogDescription className="text-xs">{viewing?.description}</DialogDescription>
+            <DialogDescription className="text-sm">{viewing?.description}</DialogDescription>
           </DialogHeader>
-          <div className="max-h-[72vh] overflow-y-auto rounded-md border p-6 [overflow-wrap:break-word]">
-            <div className="min-w-0 text-[15px] leading-relaxed">
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-md border p-8 [overflow-wrap:break-word]">
+            <div className="mx-auto min-w-0 max-w-4xl text-base leading-relaxed">
               <Markdown text={stripFrontmatter(viewing?.content ?? "")} />
             </div>
           </div>
