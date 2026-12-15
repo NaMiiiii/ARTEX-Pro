@@ -1,0 +1,7 @@
+# 运行时依赖（版本锁定见 Dockerfile 构建参数与 THIRD_PARTY_NOTICES.md）
+python-docx>=1.1.0,<2
+mcp>=1.6,<2
+Pillow>=10.0,<12
+
+# 开发/测试
+pytest>=8

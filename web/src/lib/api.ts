@@ -30,10 +30,10 @@ import type {
   CoverageGraphData,
   CyberspaceAssetObservation,
   CyberspaceAssetPreview,
+  CyberspaceDiscoveryRun,
   CyberspaceProductFingerprintMode,
   CyberspaceSearchConfig,
   CyberspaceSearchProvider,
-	CyberspaceDiscoveryRun,
   CyberspaceTaskCandidatePage,
   CyberspaceTaskEvidence,
   CyberspaceTaskReview,
@@ -55,12 +55,29 @@ import type {
   FindingsPage,
   FindingTraffic,
   FindingTrafficDetail,
+  GodzillaBasicsResult,
+  GodzillaDbInfo,
+  GodzillaExecResult,
+  GodzillaFilesResult,
+  GodzillaGenerateRequest,
+  GodzillaGenerateResult,
+  GodzillaOptions,
+  GodzillaPluginsResult,
+  GodzillaRecord,
+  GodzillaRecordConnectResult,
+  GodzillaSession,
+  GodzillaSessionOpenRequest,
+  GodzillaSessionResult,
+  GodzillaSQLResult,
   IntentAsset,
   InterceptApprovalFilter,
   InterceptApprovalRow,
   InterceptDetail,
   InterceptPending,
   InterceptRule,
+  JmgGenerateRequest,
+  JmgGenerateResult,
+  JmgOptions,
   JudgeConfig,
   JudgeUsage,
   LLMPoolStatus,
@@ -646,7 +663,9 @@ export const api = {
     taskId: string,
     reviews: Array<{ candidate_id: string; decision: "confirmed" | "follow_up"; reason: string }>,
   ) =>
-    post<{ reviewed: number }>(`/tasks/${encodeURIComponent(taskId)}/cyberspace-candidates/result-reviews`, { reviews }),
+    post<{ reviewed: number }>(`/tasks/${encodeURIComponent(taskId)}/cyberspace-candidates/result-reviews`, {
+      reviews,
+    }),
   saveTaskCyberspaceEvidence: (taskId: string, receipt: string) =>
     post<CyberspaceTaskEvidence>(`/tasks/${encodeURIComponent(taskId)}/cyberspace-evidence`, { receipt }),
   reviewTaskCyberspaceEvidence: (taskId: string, evidenceIds: string[], previousId?: string) =>
@@ -1484,4 +1503,98 @@ export const api = {
   // 202 即返回，实际下载在后台跑，进度走 /api/update/stream。
   applyUpdate: () => post<{ ok: boolean; target: string }>(`/update/apply`),
   rollbackUpdate: () => post<{ ok: boolean }>(`/update/rollback`),
+
+  // ---- 安全管理 → Jmg管理 ----
+  jmgOptions: () => get<JmgOptions>("/security/jmg/options"),
+  jmgGenerate: (req: JmgGenerateRequest) => post<JmgGenerateResult>("/security/jmg/generate", req),
+  jmgHealth: () => get<{ worker: "ok" | "unavailable" }>("/security/jmg/health"),
+  jmgDownload: (id: string, taskId: string, filename: string) =>
+    downloadBinary(`/security/jmg/artifacts/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`, filename),
+
+  // ---- 安全管理 → webshell管理（哥斯拉特战版） ----
+  godzillaOptions: () => get<GodzillaOptions>("/security/godzilla/options"),
+  godzillaHealth: () => get<{ worker: "ok" | "unavailable" }>("/security/godzilla/health"),
+  godzillaGenerate: (req: GodzillaGenerateRequest) => post<GodzillaGenerateResult>("/security/godzilla/generate", req),
+  godzillaDownloadArtifact: (id: string, taskId: string, filename: string) =>
+    downloadBinary(
+      `/security/godzilla/artifacts/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`,
+      filename,
+    ),
+  godzillaSessions: (taskId: string) =>
+    get<{ sessions: GodzillaSession[] }>(`/security/godzilla/sessions?taskId=${encodeURIComponent(taskId)}`),
+  godzillaSessionOpen: (req: GodzillaSessionOpenRequest) =>
+    post<GodzillaSessionResult>("/security/godzilla/sessions", req),
+  godzillaSessionClose: (sessionId: string, taskId: string) =>
+    del<{ closed: boolean }>(
+      `/security/godzilla/sessions/${encodeURIComponent(sessionId)}?taskId=${encodeURIComponent(taskId)}`,
+    ),
+  godzillaFiles: (sessionId: string, path: string, taskId?: string) =>
+    get<GodzillaFilesResult>(
+      `/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files?path=${encodeURIComponent(path)}${taskId ? `&taskId=${encodeURIComponent(taskId)}` : ""}`,
+    ),
+  godzillaFileDownload: (sessionId: string, path: string, filename: string, taskId?: string) =>
+    downloadBinary(
+      `/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files/download?path=${encodeURIComponent(path)}${taskId ? `&taskId=${encodeURIComponent(taskId)}` : ""}`,
+      filename,
+    ),
+  godzillaFileWrite: (sessionId: string, path: string, contentBase64: string) =>
+    post<GodzillaFilesResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files`, {
+      op: "write",
+      path,
+      contentBase64,
+    }),
+  godzillaFileDelete: (sessionId: string, path: string, taskId: string) =>
+    del<GodzillaFilesResult>(
+      `/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files?path=${encodeURIComponent(path)}&taskId=${encodeURIComponent(taskId)}`,
+    ),
+  godzillaFileMkdir: (sessionId: string, path: string) =>
+    post<GodzillaFilesResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files`, {
+      op: "mkdir",
+      path,
+    }),
+  godzillaFileCreate: (sessionId: string, path: string) =>
+    post<GodzillaFilesResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files`, {
+      op: "createFile",
+      path,
+    }),
+  godzillaFileChunkUpload: (sessionId: string, path: string, offset: number, contentBase64: string) =>
+    post<GodzillaFilesResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files`, {
+      op: "writeChunk",
+      path,
+      offset,
+      contentBase64,
+    }),
+  godzillaBasics: (sessionId: string) =>
+    get<GodzillaBasicsResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/basics`),
+  godzillaRecords: (taskId: string) =>
+    get<{ records: GodzillaRecord[] }>(`/security/godzilla/records?taskId=${encodeURIComponent(taskId)}`),
+  godzillaRecordRemark: (id: string, taskId: string, remark: string) =>
+    patch<{ updated: boolean }>(
+      `/security/godzilla/records/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`,
+      { remark },
+    ),
+  godzillaRecordDelete: (id: string, taskId: string) =>
+    del<{ deleted: boolean }>(
+      `/security/godzilla/records/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`,
+    ),
+  godzillaRecordConnect: (id: string, taskId: string) =>
+    post<GodzillaRecordConnectResult>(
+      `/security/godzilla/records/${encodeURIComponent(id)}/connect?taskId=${encodeURIComponent(taskId)}`,
+      {},
+    ),
+  godzillaExec: (sessionId: string, command: string) =>
+    post<GodzillaExecResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/exec`, { command }),
+  godzillaSQL: (sessionId: string, sql: string, database: string, dbInfo?: Partial<GodzillaDbInfo> & { databaseType?: string }) =>
+    post<GodzillaSQLResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/sql`, {
+      sql,
+      database,
+      dbInfo,
+    }),
+  godzillaPlugins: (sessionId: string) =>
+    get<GodzillaPluginsResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/plugins`),
+  godzillaPluginInvoke: (sessionId: string, name: string) =>
+    post<GodzillaPluginsResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/plugins`, {
+      op: "invoke",
+      name,
+    }),
 };

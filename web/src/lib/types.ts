@@ -1838,3 +1838,215 @@ export interface InterceptExecution {
   seq: number;
   items: Activity[];
 }
+
+// ---- 安全管理 → Jmg管理 ----
+export interface JmgOptions {
+  version: string;
+  toolTypes: string[];
+  serverTypes: string[];
+  shellTypes: string[];
+  outputFormats: string[];
+  gadgetTypes: string[];
+  exprEncoders: string[];
+  /** serverType -> 允许的 shellType 列表（后端单一来源） */
+  matrix: Record<string, string[]>;
+}
+
+export interface JmgGenerateRequest {
+  taskId: string;
+  assetIds?: number[];
+  toolType: string;
+  serverType: string;
+  shellType: string;
+  outputFormat: string;
+  pass?: string;
+  key?: string;
+  headerName?: string;
+  headerValue?: string;
+  urlPattern?: string;
+  shellClassName?: string;
+  injectorClassName?: string;
+  gadgetType?: string;
+  exprEncoder?: string;
+  enableBypassJDKModule?: boolean;
+  customClassBase64?: string;
+}
+
+export interface JmgConnectionInfo {
+  encryptor?: string;
+  pass?: string;
+  key?: string;
+  urlPattern?: string;
+  headerName?: string;
+  headerValue?: string;
+}
+
+export interface JmgGenerateResult {
+  format: string;
+  contentType: string;
+  text?: string;
+  base64?: string;
+  connectionInfo: JmgConnectionInfo;
+  debug?: {
+    shellClassName?: string;
+    injectorClassName?: string;
+    shellBytesLength?: number;
+    injectorBytesLength?: number;
+  };
+  artifactId?: string;
+  downloadUrl?: string;
+}
+
+// ---- 安全管理 → webshell管理（哥斯拉特战版） ----
+export interface GodzillaOptions {
+  version: string;
+  payloads: string[];
+  cryptions: Record<string, string[]>;
+  matrix: Record<string, string[]>;
+  c2Profiles: Record<string, string[]>;
+  plugins: GodzillaPlugin[];
+  pluginsEnabled: boolean;
+}
+
+export interface GodzillaPlugin {
+  payload: string;
+  name: string;
+  displayName: string;
+  className: string;
+}
+
+export interface GodzillaGenerateRequest {
+  taskId: string;
+  payload: string;
+  cryption: string;
+  pass: string;
+  secretKey: string;
+  suffix?: string;
+  c2ProfileName?: string;
+}
+
+export interface GodzillaGenerateResult {
+  format: string;
+  payload?: string;
+  cryption?: string;
+  bytes: number;
+  filename?: string;
+  suffix?: string;
+  artifactId?: string;
+  downloadUrl?: string;
+}
+
+export interface GodzillaSession {
+  sessionId: string;
+  taskId: string;
+  assetId: number;
+  targetUrl: string;
+  payload: string;
+  cryption: string;
+  createdAt: string;
+  basicsInfo?: string;
+}
+
+export interface GodzillaSessionOpenRequest {
+  taskId: string;
+  assetId: number;
+  pass: string;
+  secretKey: string;
+  payload: string;
+  cryption: string;
+  headers?: string;
+  suffix?: string;
+  c2ProfileName?: string;
+  encoding?: string;
+}
+
+export interface GodzillaSessionResult {
+  sessionId: string;
+  connected: boolean;
+  basicsInfo?: string;
+  payload?: string;
+  cryption?: string;
+}
+
+export interface GodzillaBasicsResult {
+  basicsInfo?: string;
+}
+
+/** 哥斯拉连接记录（服务端自动保存；不含凭据）。 */
+export interface GodzillaRecord {
+  id: string;
+  taskId: string;
+  assetId: number;
+  url: string;
+  payload: string;
+  cryption: string;
+  encoding: string;
+  proxyType: string;
+  proxyHost: string;
+  proxyPort: number;
+  suffix: string;
+  remark: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 记录重连结果：会话建立响应 + recordId。 */
+export interface GodzillaRecordConnectResult extends GodzillaSessionResult {
+  recordId?: string;
+  taskId?: string;
+  assetId?: number;
+  targetUrl?: string;
+}
+
+export interface GodzillaFileEntry {
+  path: string;
+  name: string;
+  isFile: boolean;
+  isDirectory: boolean;
+  size: number;
+  lastModified: string;
+  permission: string;
+}
+
+export interface GodzillaFilesResult {
+  files?: GodzillaFileEntry[];
+  contentBase64?: string;
+  size?: number;
+  written?: boolean;
+  deleted?: boolean;
+  created?: boolean;
+  moved?: boolean;
+  /** writeChunk 大文件分块上传结果：payload 返回 ok 才视为成功 */
+  ok?: boolean;
+  /** writeChunk 失败时目标端返回的错误信息 */
+  message?: string;
+}
+
+export interface GodzillaExecResult {
+  output: string;
+}
+
+export interface GodzillaDbInfo {
+  configName?: string;
+  databaseType: string;
+  databaseDrive?: string;
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+  databaseCharset?: string;
+  currentDatabase?: string;
+  connectionString?: string;
+  customDatabaseList?: string[];
+}
+
+export interface GodzillaSQLResult {
+  columns: string[];
+  rows: string[][];
+  truncated?: boolean;
+}
+
+export interface GodzillaPluginsResult {
+  plugins: GodzillaPlugin[];
+  enabled: boolean;
+}

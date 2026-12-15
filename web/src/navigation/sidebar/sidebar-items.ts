@@ -81,6 +81,21 @@ export const sidebarItems: NavGroup[] = [
     ],
   },
   {
+    id: 3,
+    label: "安全管理",
+    items: [
+      {
+        id: "security",
+        title: "安全管理",
+        icon: ShieldAlert,
+        subItems: [
+          { id: "jmg", title: "Jmg管理", url: "/security/jmg", icon: Bug },
+          { id: "webshell", title: "webshell管理", url: "/security/webshell", icon: Terminal },
+        ],
+      },
+    ],
+  },
+  {
     id: 2,
     label: "系统",
     items: [

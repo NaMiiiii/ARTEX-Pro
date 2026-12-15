@@ -170,7 +170,17 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		profChatAgents: map[int64]*agent.ChatAgent{},
 		provByProfile:  map[int64]*provEntry{},
 		taskAgents:     map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1)}
+	// Jmg 生成 Bridge 注入：agent 包定义接口，此处注入 server 实现（与 ToolResolve 回调同构）
+	agent.SetJmgBridge(&jmgBridgeImpl{s: s})
+	// 哥斯拉会话 Bridge 注入：与 Jmg 同构，复用 HTTP API 的会话注册表与资产边界。
+	agent.SetGodzillaBridge(&godzillaBridgeImpl{s: s})
 	s.cyberspace = newCyberspaceSearch(m.pg, dataDir)
+	// docx-report 等 MCP 通过 ${ARTEX_MCP_SECRET_UI_TOKEN} 引用界面凭据：
+	// 每次连接时现场签发 7 天 JWT，避免在 DB/进程 env 里存放长期凭据。
+	registerMCPFreshSecret("UI_TOKEN", func() (string, bool) {
+		tok, err := signJWT(s.jwtKeySnapshot())
+		return tok, err == nil
+	})
 	if !m.registerServer(s) {
 		s.Close()
 		return s
@@ -713,6 +723,34 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/logs", s.getLogs)
 	mux.HandleFunc("GET /api/logs/history", s.getLogsHistory)
 	mux.HandleFunc("GET /api/logs/stream", s.streamLogs)
+
+	// 安全管理 → Jmg管理：生成载荷（JWT 保护，auth.go 仅放行 /api/auth/* 与 /api/health）
+	mux.HandleFunc("GET /api/security/jmg/options", s.jmgOptions)
+	mux.HandleFunc("POST /api/security/jmg/generate", s.jmgGenerate)
+	mux.HandleFunc("GET /api/security/jmg/health", s.jmgHealth)
+	mux.HandleFunc("GET /api/security/jmg/artifacts/{id}", s.jmgDownload)
+
+	// 安全管理 → webshell管理：哥斯拉有状态会话（JWT 保护，auth.go 仅放行 /api/auth/* 与 /api/health）
+	mux.HandleFunc("GET /api/security/godzilla/options", s.gzOptions)
+	mux.HandleFunc("GET /api/security/godzilla/health", s.gzHealth)
+	mux.HandleFunc("POST /api/security/godzilla/generate", s.gzGenerate)
+	mux.HandleFunc("GET /api/security/godzilla/artifacts/{id}", s.gzGenerateDownload)
+	mux.HandleFunc("POST /api/security/godzilla/sessions", s.gzSessionOpen)
+	mux.HandleFunc("GET /api/security/godzilla/sessions", s.gzSessionList)
+	mux.HandleFunc("GET /api/security/godzilla/records", s.gzRecordList)
+	mux.HandleFunc("PATCH /api/security/godzilla/records/{id}", s.gzRecordUpdate)
+	mux.HandleFunc("DELETE /api/security/godzilla/records/{id}", s.gzRecordDelete)
+	mux.HandleFunc("POST /api/security/godzilla/records/{id}/connect", s.gzRecordConnect)
+	mux.HandleFunc("GET /api/security/godzilla/sessions/{id}/files", s.gzSessionFiles)
+	mux.HandleFunc("GET /api/security/godzilla/sessions/{id}/files/download", s.gzSessionFileDownload)
+	mux.HandleFunc("POST /api/security/godzilla/sessions/{id}/files", s.gzSessionFileMutate)
+	mux.HandleFunc("DELETE /api/security/godzilla/sessions/{id}/files", s.gzSessionFileDelete)
+	mux.HandleFunc("GET /api/security/godzilla/sessions/{id}/basics", s.gzSessionBasics)
+	mux.HandleFunc("POST /api/security/godzilla/sessions/{id}/exec", s.gzSessionExec)
+	mux.HandleFunc("POST /api/security/godzilla/sessions/{id}/sql", s.gzSessionSQL)
+	mux.HandleFunc("GET /api/security/godzilla/sessions/{id}/plugins", s.gzSessionPlugins)
+	mux.HandleFunc("POST /api/security/godzilla/sessions/{id}/plugins", s.gzSessionPlugins)
+	mux.HandleFunc("DELETE /api/security/godzilla/sessions/{id}", s.gzSessionDelete)
 
 	// 页面一键更新。走的是默认的 JWT 鉴权（auth.go 只放行 /api/auth/* 和
 	// /api/health），所以这几个改动程序自身的接口天然需要登录。

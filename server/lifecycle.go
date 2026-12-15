@@ -61,5 +61,7 @@ func (s *Server) Close() {
 		if s.m != nil {
 			s.m.unregisterServer(s)
 		}
+		jmgWorkerInst.shutdown()
+		gzWorkerInst.shutdown()
 	})
 }

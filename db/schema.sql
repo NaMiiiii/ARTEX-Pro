@@ -1552,3 +1552,39 @@ CREATE INDEX IF NOT EXISTS idx_notification_deliveries_batch
     ON notification_deliveries(batch_id) WHERE batch_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_notification_deliveries_channel
     ON notification_deliveries(channel_id, id DESC);
+
+-- ------------------------------------------------------------------
+-- 安全管理 → webshell管理：哥斯拉连接记录。
+-- 成功建会话自动保存（按 task+url+pass+payload+cryption 唯一去重，重复连接只
+-- 更新 updated_at）；支持备注编辑、删除与一键重连。pass/secret_key 落库用于
+-- 重连（对齐哥斯拉 GUI 行为）；列表接口一律不回显凭据，重连由服务端取用。
+CREATE TABLE IF NOT EXISTS godzilla_records (
+    id              BIGSERIAL PRIMARY KEY,
+    task_id         BIGINT NOT NULL,
+    asset_id        BIGINT NOT NULL DEFAULT 0,
+    url             TEXT NOT NULL,
+    pass            TEXT NOT NULL,
+    secret_key      TEXT NOT NULL,
+    payload         TEXT NOT NULL,
+    cryption        TEXT NOT NULL,
+    encoding        TEXT NOT NULL DEFAULT 'UTF-8',
+    headers         TEXT NOT NULL DEFAULT '',
+    req_left        TEXT NOT NULL DEFAULT '',
+    req_right       TEXT NOT NULL DEFAULT '',
+    conn_timeout    INTEGER NOT NULL DEFAULT 0,
+    read_timeout    INTEGER NOT NULL DEFAULT 0,
+    proxy_type      TEXT NOT NULL DEFAULT 'NO_PROXY',
+    proxy_host      TEXT NOT NULL DEFAULT '',
+    proxy_port      INTEGER NOT NULL DEFAULT 0,
+    suffix          TEXT NOT NULL DEFAULT '',
+    c2_profile_name TEXT NOT NULL DEFAULT '',
+    c2_profile_yaml TEXT NOT NULL DEFAULT '',
+    remark          TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- 同一任务里同一目标+凭据+载荷组合只留一条：重复连接更新时间戳而不是新增行。
+CREATE UNIQUE INDEX IF NOT EXISTS uq_godzilla_records_conn
+    ON godzilla_records(task_id, url, pass, payload, cryption);
+CREATE INDEX IF NOT EXISTS idx_godzilla_records_task
+    ON godzilla_records(task_id, updated_at DESC);

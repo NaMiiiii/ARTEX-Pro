@@ -46,6 +46,20 @@ RUN set -eux; \
     printf '%s\n' '#!/bin/sh' 'exec python3 /opt/sqlmap/sqlmap.py "$@"' > /out/usr/local/bin/sqlmap; \
     chmod 0755 /out/usr/local/bin/sqlmap
 
+# Jmg worker：构建阶段用 JDK 编译（依赖 jmg-gui JAR 由构建上下文提供，不入库）；
+# 运行阶段只有 JRE 17，worker 以回环 HTTP 供 Go 后端调用，端口不对外暴露。
+FROM eclipse-temurin:17-jdk AS jmg-worker-build
+WORKDIR /src
+COPY tools/jmg-bridge/ /src/jmg-bridge/
+RUN bash /src/jmg-bridge/build.sh
+
+# 哥斯拉 webshell worker：与 Jmg 同理，构建阶段编译，运行阶段只有 JRE 17；
+# worker 以回环 HTTP 供 Go 后端调用，会话池与凭据只存在于进程内存中。
+FROM eclipse-temurin:17-jdk AS godzilla-worker-build
+WORKDIR /src
+COPY tools/godzilla-bridge/ /src/godzilla-bridge/
+RUN bash /src/godzilla-bridge/build.sh
+
 # Keep wafw00f and its Python dependencies isolated from other runtime tools.
 FROM python:3.12-slim-bookworm AS wafw00f-runtime
 ARG WAFW00F_VERSION=2.4.2
@@ -84,6 +98,10 @@ COPY --from=zap-runtime /zap /opt/zap
 COPY --from=zap-runtime /zap/ApacheLicense-2.0.txt /usr/share/doc/puppeteer-core/LICENSE
 COPY --from=wafw00f-runtime /opt/wafw00f /opt/wafw00f
 COPY --from=wafw00f-runtime /usr/share/doc/wafw00f/copyright /usr/share/doc/wafw00f/copyright
+COPY --from=jmg-worker-build /src/jmg-bridge/build/jmg-bridge.jar /opt/jmg/jmg-bridge.jar
+COPY --from=jmg-worker-build /src/jmg-bridge/lib/jmg-gui-1.0.9_250101.jar /opt/jmg/jmg-gui-1.0.9_250101.jar
+COPY --from=godzilla-worker-build /src/godzilla-bridge/build/godzilla-bridge.jar /opt/godzilla/godzilla-bridge.jar
+COPY --from=godzilla-worker-build /src/godzilla-bridge/lib/Godzilla特战版-Webshell免杀生成.jar /opt/godzilla/Godzilla特战版-Webshell免杀生成.jar
 COPY --from=web-tools /out/ /
 COPY tools/ffuf/web-common.txt /opt/artex/wordlists/web-common.txt
 ENV NODE_PATH="/usr/lib/node_modules"

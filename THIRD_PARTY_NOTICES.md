@@ -47,3 +47,23 @@
 - 命令：`/opt/wafw00f/bin/wafw00f`
 - 许可证全文：`/usr/share/doc/wafw00f/copyright`
 - ARTEX 通过任务代理调用 wafw00f；运行容器不会联网下载或安装工具。
+
+## Jmg（Java 内存马生成器）
+
+- 上游项目：[pen4uin/java-memshell-generator](https://github.com/pen4uin/java-memshell-generator)
+- 固定版本：`1.0.9_250101`
+- 二进制来源：BOSS 提供的发行 JAR `jmg-gui-1.0.9_250101.jar`
+- SHA-256：`870dff23961d81081132728a295359f0ea8feb17543cba933bdee90295464128`
+- 使用方式：作为 Java worker（`tools/jmg-bridge/`）的 compile/runtime classpath，提供一次性载荷生成能力；ARTEX 不修改、不重新分发该 JAR，JAR 不入库。
+- 镜像内位置：`/opt/jmg/jmg-gui-1.0.9_250101.jar`
+- 注：上游许可证信息以发行 JAR 及其公开仓库为准；部署者应自行确认使用与再分发符合上游许可与当地要求。ARTEX 仅集成生成能力，不连接目标、不提供投递。
+
+## 哥斯拉特战版（Webshell 连接器）
+
+- 上游项目：[BeichenDream/Godzilla](https://github.com/BeichenDream/Godzilla)
+- 固定版本：哥斯拉特战版 V4.15 by BeichenDream
+- 二进制来源：BOSS 提供的发行 JAR `Godzilla特战版-Webshell免杀生成.jar`
+- SHA-256：`e526f348716804a11ca8720f88068ba48eac57a43165bdbabd23d6cc984a8b22`
+- 使用方式：作为 Java worker（`tools/godzilla-bridge/`）的 compile/runtime classpath，提供 Shell 生成与有状态会话交互能力；ARTEX 不修改、不重新分发该 JAR，JAR 不入库。
+- 镜像内位置：`/opt/godzilla/Godzilla特战版-Webshell免杀生成.jar`
+- 注：上游许可证信息以发行 JAR 及其公开仓库为准；部署者应自行确认使用与再分发符合上游许可与当地要求。ARTEX 仅在已授权任务范围内集成该能力，目标地址由任务资产解析，插件执行默认禁用。
