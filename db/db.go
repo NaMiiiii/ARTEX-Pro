@@ -386,6 +386,7 @@ var builtinSkillVisibility = map[string][]string{
 	"playwright-cli":                               defaultSkillAgentKeys,
 	"redteam-cyberspace-attack-surface":            {"worker"},
 	"scopesentry":                                  defaultSkillAgentKeys,
+	"vshell-operator":                              {"pentest", "worker"},
 	"web-app-penetration-testing":                  defaultSkillAgentKeys,
 }
 
