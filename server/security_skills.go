@@ -2,8 +2,9 @@ package server
 
 // 安全管理 → Skill 技能库：agent 可执行的攻击手册/操作手册记录管理。
 // 仅记录（CRUD），不关联 MCP、不注册执行器；按 Agent 授权可见。
-// 内置技能（built-in）：内容随代码同步不可改、不可删除，仅可改
-// enabled / authorized_agents / display_name / description。
+// 内置技能（built-in）：默认内容随代码同步、不可删除，仅可改
+// enabled / authorized_agents / display_name / description；
+// 用户改写内容后自动转为自定义（custom），脱离同步且可删除。
 
 import (
 	"database/sql"
@@ -175,7 +176,41 @@ func (s *Server) securitySkillUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sk.Source == "built-in" {
-		// 内置技能：内容与版本随代码同步，仅允许改展示名/描述/授权/启用
+		// 内置技能：改展示名/描述/授权/启用走 Access 更新；
+		// 用户改写内容（content 与内置模板不同）→ 转为自定义技能（脱离代码同步，
+		// 后续 seed 不再覆盖、允许删除），按全字段更新。
+		contentChanged := req.Content != "" && req.Content != sk.Content
+		if contentChanged && len(req.Content) > securitySkillMaxContent {
+			writeErr(w, http.StatusBadRequest, "技能内容过大（最多 512KB）")
+			return
+		}
+		if contentChanged {
+			enabled := sk.Enabled
+			if req.Enabled != nil {
+				enabled = *req.Enabled
+			}
+			if err := pg.UpdateSecuritySkill(r.Context(), id, db.SecuritySkillInput{
+				Name:             sk.Name, // 标识不可改（唯一键稳定）
+				DisplayName:      req.DisplayName,
+				Description:      req.Description,
+				Version:          req.Version,
+				Spec:             req.Spec,
+				AuthorizedAgents: req.AuthorizedAgents,
+				Content:          req.Content,
+				Enabled:          enabled,
+			}); err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if err := pg.UpdateSecuritySkillSource(r.Context(), id, "custom"); err != nil {
+				writeErr(w, http.StatusInternalServerError, "技能来源转换失败")
+				return
+			}
+			log.Printf("[security-skills] update(built-in→custom) id=%d name=%s", id, sk.Name)
+			writeJSON(w, http.StatusOK, map[string]any{"updated": true, "source": "custom"})
+			return
+		}
+		// 内置技能未改内容：仅允许改展示名/描述/授权/启用
 		enabled := sk.Enabled
 		if req.Enabled != nil {
 			enabled = *req.Enabled

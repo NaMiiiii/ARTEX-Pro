@@ -155,6 +155,20 @@ WHERE id=$1`,
 	return nil
 }
 
+// UpdateSecuritySkillSource 转换技能来源（内置 → 自定义）。用户改写内置技能
+// 内容后调用：脱离代码同步，后续 seed 不再覆盖、且允许删除。
+func (d *DB) UpdateSecuritySkillSource(ctx context.Context, id int64, source string) error {
+	res, err := d.ExecContext(ctx,
+		`UPDATE security_skills SET source=$2, updated_at=now() WHERE id=$1`, id, source)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 // DeleteSecuritySkill 删除记录。内置技能由 server 层拒绝删除。
 func (d *DB) DeleteSecuritySkill(ctx context.Context, id int64) error {
 	res, err := d.ExecContext(ctx, `DELETE FROM security_skills WHERE id=$1`, id)

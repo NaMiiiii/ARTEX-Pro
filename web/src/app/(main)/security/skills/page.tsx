@@ -302,12 +302,12 @@ export default function SkillsPage() {
 
       {/* 新建/编辑对话框 */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>{editing ? "编辑技能" : "新增技能"}</DialogTitle>
             <DialogDescription className="text-xs">
               {editing?.source === "built-in"
-                ? "内置技能：仅可修改展示名 / 描述 / 授权 Agent / 启用开关（内容与版本随代码同步）"
+                ? "内置技能：修改 SKILL.md 内容后自动转为自定义技能（不再随代码同步）；展示名 / 描述 / 授权 / 启用可直接修改"
                 : "agentskills.io 规范：frontmatter 含 name 与 description 的 markdown 正文"}
             </DialogDescription>
           </DialogHeader>
@@ -422,12 +422,13 @@ export default function SkillsPage() {
             <div className="grid gap-1.5">
               <Label className="text-xs">
                 技能内容（SKILL.md）
-                {editing?.source === "built-in" && <span className="text-muted-foreground">（内置随代码同步）</span>}
+                {editing?.source === "built-in" && (
+                  <span className="text-muted-foreground">（修改后转为自定义技能，不再随代码同步）</span>
+                )}
               </Label>
               <Textarea
-                className="min-h-[220px] font-mono text-xs"
+                className="min-h-[280px] font-mono text-xs"
                 value={form.content}
-                disabled={editing?.source === "built-in"}
                 placeholder={"---\nname: my-skill\ndescription: |\n  技能描述\n---\n\n# 技能标题\n\n## 使用说明\n..."}
                 onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))}
               />
@@ -446,16 +447,16 @@ export default function SkillsPage() {
 
       {/* 查看对话框 */}
       <Dialog open={!!viewing} onOpenChange={(v) => !v && setViewing(null)}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-5xl">
           <DialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-2 font-mono text-sm">
-              {viewing?.name}
+            <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
+              <span className="font-mono">{viewing?.name}</span>
               {viewing?.source === "built-in" && (
-                <Badge variant="secondary" className="text-[10px]">
+                <Badge variant="secondary" className="text-xs">
                   内置
                 </Badge>
               )}
-              <Badge variant="outline" className="text-[10px]">
+              <Badge variant="outline" className="text-xs">
                 v{viewing?.version}
               </Badge>
               <span className="text-xs font-normal text-muted-foreground">
@@ -464,8 +465,8 @@ export default function SkillsPage() {
             </DialogTitle>
             <DialogDescription className="text-xs">{viewing?.description}</DialogDescription>
           </DialogHeader>
-          <div className="max-h-[60vh] overflow-y-auto rounded-md border p-4 [overflow-wrap:break-word]">
-            <div className="min-w-0 text-sm">
+          <div className="max-h-[72vh] overflow-y-auto rounded-md border p-6 [overflow-wrap:break-word]">
+            <div className="min-w-0 text-[15px] leading-relaxed">
               <Markdown text={stripFrontmatter(viewing?.content ?? "")} />
             </div>
           </div>

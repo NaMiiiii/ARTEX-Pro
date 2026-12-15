@@ -44,6 +44,7 @@ var builtinSecuritySkills = []builtinSecuritySkill{
 // EnsureBuiltinSecuritySkills 启动时幂等同步内置技能：
 // 按 name upsert，内容/版本/来源以代码为准（内置技能用户不可改内容），
 // enabled / authorized_agents 仅在首次插入时用默认值，之后保留用户改动。
+// 用户改写过内容的技能已转为 custom（见 server 层），WHERE 守卫使其不被覆盖。
 func (d *DB) EnsureBuiltinSecuritySkills(ctx context.Context) error {
 	for _, s := range builtinSecuritySkills {
 		agents, _ := json.Marshal(s.AuthorizedAgents)
@@ -56,7 +57,8 @@ ON CONFLICT (name) DO UPDATE SET
     version=EXCLUDED.version,
     spec=EXCLUDED.spec,
     content=EXCLUDED.content,
-    updated_at=now()`,
+    updated_at=now()
+WHERE security_skills.source='built-in'`,
 			s.Name, s.DisplayName, s.Description, s.Version, s.Spec,
 			string(agents), s.Content); err != nil {
 			return err
