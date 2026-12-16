@@ -3,8 +3,8 @@
 import { UnplugIcon } from "lucide-react";
 import { toast } from "sonner";
 
-// 只读复用 webshell 页的既有面板（X3=A：不修改 webshell 页任何文件，仅引用）
-import { ExecPanel } from "@/app/(main)/security/webshell/_components/ExecPanel";
+// 只读复用 webshell 页的文件管理面板（X3=A：不修改 webshell 页任何文件，仅引用）；
+// 命令终端按原版形态单独实现（WorkbenchTerminal），不复用 Card 式 ExecPanel。
 import { FileManagerPanel } from "@/app/(main)/security/webshell/_components/FileManagerPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import type { GodzillaSession } from "@/lib/types";
+
+import { WorkbenchTerminal } from "./WorkbenchTerminal";
 
 type Props = {
   session: GodzillaSession | null;
@@ -37,7 +39,7 @@ export function WorkbenchSheet({ session, taskId, onClose, onChanged }: Props) {
 
   return (
     <Dialog open={!!session} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="flex h-[85vh] w-[85vw] max-w-5xl sm:max-w-5xl flex-col overflow-hidden">
+      <DialogContent className="flex h-[85vh] w-[85vw] max-w-5xl flex-col overflow-hidden sm:max-w-5xl">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex flex-wrap items-center gap-2 font-mono text-base">
             <span className="truncate">{session?.targetUrl}</span>
@@ -58,17 +60,16 @@ export function WorkbenchSheet({ session, taskId, onClose, onChanged }: Props) {
         </DialogHeader>
         <Tabs defaultValue="exec" className="flex min-h-0 flex-1 flex-col">
           <TabsList className="shrink-0">
-            <TabsTrigger value="exec">命令执行</TabsTrigger>
+            <TabsTrigger value="exec">命令终端</TabsTrigger>
             <TabsTrigger value="files">文件管理</TabsTrigger>
           </TabsList>
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-            <TabsContent value="exec" className="mt-4">
-              {sessionId ? <ExecPanel sessionId={sessionId} /> : null}
-            </TabsContent>
-            <TabsContent value="files" className="mt-4">
-              {sessionId ? <FileManagerPanel sessionId={sessionId} taskId={taskId} /> : null}
-            </TabsContent>
-          </div>
+          {/* 终端页签占满剩余高度（原版形态：黑底回显区 + 底部输入行），不外层滚动；key 使会话切换时状态重置 */}
+          <TabsContent value="exec" className="mt-3 flex min-h-0 flex-1 flex-col">
+            {sessionId ? <WorkbenchTerminal key={sessionId} sessionId={sessionId} /> : null}
+          </TabsContent>
+          <TabsContent value="files" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+            {sessionId ? <FileManagerPanel sessionId={sessionId} taskId={taskId} /> : null}
+          </TabsContent>
         </Tabs>
       </DialogContent>
     </Dialog>

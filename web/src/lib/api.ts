@@ -275,8 +275,8 @@ export function sseUrl(path: string): string {
 }
 
 const get = <T>(p: string) => http<T>(p);
-const post = <T>(p: string, body?: unknown) =>
-  http<T>(p, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+const post = <T>(p: string, body?: unknown, init?: RequestInit) =>
+  http<T>(p, { method: "POST", body: body ? JSON.stringify(body) : undefined, ...init });
 const put = <T>(p: string, body?: unknown) =>
   http<T>(p, { method: "PUT", body: body ? JSON.stringify(body) : undefined });
 const patch = <T>(p: string, body?: unknown) =>
@@ -1593,8 +1593,12 @@ export const api = {
       `/security/godzilla/records/${encodeURIComponent(id)}/connect?taskId=${encodeURIComponent(taskId)}`,
       {},
     ),
-  godzillaExec: (sessionId: string, command: string) =>
-    post<GodzillaExecResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/exec`, { command }),
+  godzillaExec: (sessionId: string, command: string, signal?: AbortSignal) =>
+    post<GodzillaExecResult>(
+      `/security/godzilla/sessions/${encodeURIComponent(sessionId)}/exec`,
+      { command },
+      { signal },
+    ),
   godzillaSQL: (
     sessionId: string,
     sql: string,
