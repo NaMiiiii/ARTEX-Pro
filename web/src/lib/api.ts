@@ -1554,6 +1554,61 @@ export const api = {
       path,
       contentBase64,
     }),
+  // godzillaFileFetchBytes 读取目标文件原始字节（复用流式下载端点，但内容留在内存），
+  // 供工作台文件编辑器做文本查看/编辑：上限 5MB，超限直接报错不落盘。
+  godzillaFileFetchBytes: async (sessionId: string, path: string, taskId?: string): Promise<Uint8Array> => {
+    if (MOCK) throw new Error("演示数据不支持读取目标文件");
+    const token = getToken();
+    const url =
+      `/api/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files/download?path=${encodeURIComponent(path)}` +
+      `${taskId ? `&taskId=${encodeURIComponent(taskId)}` : ""}`;
+    const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (r.status === 401) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        clearAuthCookie(window.location.port);
+        window.location.href = "/login";
+      }
+      throw new Error("未授权");
+    }
+    if (!r.ok) {
+      let message = `读取失败：${r.status}`;
+      try {
+        const payload = (await r.json()) as { error?: unknown };
+        if (typeof payload.error === "string" && payload.error.trim()) message = payload.error.trim();
+      } catch {
+        // Non-JSON errors keep the status-based message.
+      }
+      throw new Error(message);
+    }
+    const declared = Number(r.headers.get("Content-Length") || 0);
+    const limit = 5 * 1024 * 1024;
+    if (declared > limit)
+      throw new Error(`文件过大（${(declared / 1024 / 1024).toFixed(1)}MB），编辑器仅支持 5MB 以内文本`);
+    if (r.body) {
+      const reader = r.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > limit) {
+          await reader.cancel();
+          throw new Error("文件超过 5MB，编辑器不支持读取，请改用下载");
+        }
+        chunks.push(value);
+      }
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.byteLength;
+      }
+      return out;
+    }
+    return new Uint8Array(await r.arrayBuffer());
+  },
   godzillaFileDelete: (sessionId: string, path: string, taskId: string) =>
     del<GodzillaFilesResult>(
       `/security/godzilla/sessions/${encodeURIComponent(sessionId)}/files?path=${encodeURIComponent(path)}&taskId=${encodeURIComponent(taskId)}`,

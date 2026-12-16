@@ -3,9 +3,8 @@
 import { UnplugIcon } from "lucide-react";
 import { toast } from "sonner";
 
-// 只读复用 webshell 页的文件管理面板（X3=A：不修改 webshell 页任何文件，仅引用）；
-// 命令终端按原版形态单独实现（WorkbenchTerminal），不复用 Card 式 ExecPanel。
-import { FileManagerPanel } from "@/app/(main)/security/webshell/_components/FileManagerPanel";
+// 命令终端与文件管理均按原版形态单独实现（WorkbenchTerminal / WorkbenchFiles），
+// 不复用 webshell 页面板；webshell 页零改动（X3）。
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import type { GodzillaSession } from "@/lib/types";
 
+import { WorkbenchFiles } from "./WorkbenchFiles";
 import { WorkbenchTerminal } from "./WorkbenchTerminal";
 
 type Props = {
@@ -67,8 +67,8 @@ export function WorkbenchSheet({ session, taskId, onClose, onChanged }: Props) {
           <TabsContent value="exec" className="mt-3 flex min-h-0 flex-1 flex-col">
             {sessionId ? <WorkbenchTerminal key={sessionId} sessionId={sessionId} /> : null}
           </TabsContent>
-          <TabsContent value="files" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
-            {sessionId ? <FileManagerPanel sessionId={sessionId} taskId={taskId} /> : null}
+          <TabsContent value="files" className="mt-3 flex min-h-0 flex-1 flex-col">
+            {sessionId ? <WorkbenchFiles key={sessionId} sessionId={sessionId} taskId={taskId} /> : null}
           </TabsContent>
         </Tabs>
       </DialogContent>
