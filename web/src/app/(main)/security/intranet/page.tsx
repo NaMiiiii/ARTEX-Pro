@@ -79,6 +79,14 @@ export default function IntranetPage() {
   }, [loadLedger]);
 
   const workbenchSession = sessions.find((s) => s.sessionId === workbenchSessionId) ?? null;
+  // 工作台「同时删除连接记录」需要 recordId：按台账相同的唯一键反查
+  const workbenchRecordId = workbenchSession
+    ? records.find(
+        (r) =>
+          `${r.assetId}|${r.url}|${r.payload}|${r.cryption}` ===
+          `${workbenchSession.assetId}|${workbenchSession.targetUrl}|${workbenchSession.payload}|${workbenchSession.cryption}`,
+      )?.id
+    : undefined;
   const liveCount = sessions.length;
   const historyCount = records.length;
 
@@ -240,6 +248,7 @@ export default function IntranetPage() {
       <WorkbenchSheet
         session={workbenchSession}
         taskId={taskId}
+        recordId={workbenchRecordId}
         onClose={() => setWorkbenchSessionId("")}
         onChanged={loadLedger}
       />

@@ -274,7 +274,7 @@ export function sseUrl(path: string): string {
   return `${target}${sep}token=${encodeURIComponent(token)}`;
 }
 
-const get = <T>(p: string) => http<T>(p);
+const get = <T>(p: string, init?: RequestInit) => http<T>(p, init);
 const post = <T>(p: string, body?: unknown, init?: RequestInit) =>
   http<T>(p, { method: "POST", body: body ? JSON.stringify(body) : undefined, ...init });
 const put = <T>(p: string, body?: unknown) =>
@@ -1630,8 +1630,9 @@ export const api = {
       offset,
       contentBase64,
     }),
-  godzillaBasics: (sessionId: string) =>
-    get<GodzillaBasicsResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/basics`),
+  // 探活即无害探针：basics 是只读打到目标的请求，超时/失败按失连处理
+  godzillaBasics: (sessionId: string, signal?: AbortSignal) =>
+    get<GodzillaBasicsResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/basics`, { signal }),
   godzillaRecords: (taskId: string) =>
     get<{ records: GodzillaRecord[] }>(`/security/godzilla/records?taskId=${encodeURIComponent(taskId)}`),
   godzillaRecordRemark: (id: string, taskId: string, remark: string) =>

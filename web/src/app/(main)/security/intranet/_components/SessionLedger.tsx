@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { PencilIcon, PlayIcon, RefreshCwIcon, Trash2Icon, UnplugIcon } from "lucide-react";
+import { ActivityIcon, PencilIcon, PlayIcon, RefreshCwIcon, Trash2Icon, UnplugIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +53,27 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
   const [remarkTarget, setRemarkTarget] = React.useState<IntranetSessionRow | null>(null);
   const [remarkText, setRemarkText] = React.useState("");
   const [deleteTarget, setDeleteTarget] = React.useState<IntranetSessionRow | null>(null);
+  // 探活结果仅存页面态（与原版一致，不落库）；失败/超时一律按「失连」展示，不弹错误打断
+  const [probeState, setProbeState] = React.useState<Record<string, "alive" | "lost">>({});
+  const [probing, setProbing] = React.useState("");
   const rows = mergeRows(sessions, records);
+
+  // 探活：basics 是只读打到目标的请求，即天然无害探针；10s 前端超时
+  const probe = (row: IntranetSessionRow) => {
+    const sid = row.sessionId;
+    if (!sid || probing) return;
+    setProbing(sid);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10_000);
+    api
+      .godzillaBasics(sid, controller.signal)
+      .then(() => setProbeState((prev) => ({ ...prev, [sid]: "alive" })))
+      .catch(() => setProbeState((prev) => ({ ...prev, [sid]: "lost" })))
+      .finally(() => {
+        window.clearTimeout(timer);
+        setProbing("");
+      });
+  };
 
   const disconnect = (row: IntranetSessionRow) => {
     if (!row.sessionId) return;
@@ -137,9 +157,17 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
               <tr key={row.active ? row.sessionId : `r-${row.recordId}`} className="border-b last:border-b-0">
                 <td className="px-3 py-2">
                   {row.active ? (
-                    <Badge className="bg-emerald-500/15 text-emerald-600" variant="secondary">
-                      活跃
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge className="bg-emerald-500/15 text-emerald-600" variant="secondary">
+                        活跃
+                      </Badge>
+                      {probeState[row.sessionId ?? ""] === "alive" ? (
+                        <Badge className="bg-emerald-500/15 text-emerald-600" variant="secondary">
+                          存活
+                        </Badge>
+                      ) : null}
+                      {probeState[row.sessionId ?? ""] === "lost" ? <Badge variant="secondary">失连</Badge> : null}
+                    </div>
                   ) : (
                     <Badge variant="secondary">历史</Badge>
                   )}
@@ -167,6 +195,18 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
                         <Button size="sm" variant="outline" onClick={() => onOpenWorkbench(row.sessionId ?? "")}>
                           <PlayIcon className="mr-1 size-3.5" />
                           工作台
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={probing === row.sessionId}
+                          onClick={() => probe(row)}
+                          title="对目标发无害探针，校验会话存活"
+                        >
+                          <ActivityIcon
+                            className={`mr-1 size-3.5 ${probing === row.sessionId ? "animate-pulse" : ""}`}
+                          />
+                          探活
                         </Button>
                         <Button
                           size="sm"

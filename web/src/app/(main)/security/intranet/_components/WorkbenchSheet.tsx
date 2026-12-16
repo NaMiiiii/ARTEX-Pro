@@ -1,13 +1,29 @@
 "use client";
 
-import { UnplugIcon } from "lucide-react";
+// 会话工作台：命令终端 / 文件管理 / 基础信息 / 数据库 / 插件。
+// 命令终端与文件管理按原版形态单独实现（WorkbenchTerminal / WorkbenchFiles）；
+// 基础信息/数据库/插件复用 webshell 页面板（X3：只 import 不修改）。
+
+import * as React from "react";
+
+import { Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
-// 命令终端与文件管理均按原版形态单独实现（WorkbenchTerminal / WorkbenchFiles），
-// 不复用 webshell 页面板；webshell 页零改动（X3）。
+// webshell 页面板复用（X3 约束：不修改其文件，仅引用）
+import { BasicsPanel } from "@/app/(main)/security/webshell/_components/BasicsPanel";
+import { PluginsPanel } from "@/app/(main)/security/webshell/_components/PluginsPanel";
+import { SQLPanel } from "@/app/(main)/security/webshell/_components/SQLPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import type { GodzillaSession } from "@/lib/types";
@@ -18,27 +34,54 @@ import { WorkbenchTerminal } from "./WorkbenchTerminal";
 type Props = {
   session: GodzillaSession | null;
   taskId: string;
+  /** 该会话对应的连接记录 id（存在时，「同时删除连接记录」可选） */
+  recordId?: string;
   onClose: () => void;
   onChanged: () => void;
 };
 
-export function WorkbenchSheet({ session, taskId, onClose, onChanged }: Props) {
+export function WorkbenchSheet({ session, taskId, recordId, onClose, onChanged }: Props) {
   const sessionId = session?.sessionId ?? "";
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [alsoDeleteRecord, setAlsoDeleteRecord] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
 
-  const disconnect = () => {
-    if (!sessionId) return;
+  // 删除会话：DELETE /sessions/{id} 移除内存会话（目标马文件不清除）；
+  // 连接记录默认保留供重连，勾选后追加删除。
+  const doDelete = () => {
+    if (!sessionId || deleting) return;
+    setDeleting(true);
     api
       .godzillaSessionClose(sessionId, taskId)
       .then(() => {
-        toast.success("会话已断开（连接记录保留，可重连恢复）");
+        if (alsoDeleteRecord && recordId) {
+          return api
+            .godzillaRecordDelete(recordId, taskId)
+            .then(() => toast.success("会话与连接记录已删除"))
+            .catch((e: Error) => {
+              toast.warning(`会话已删除，但连接记录删除失败：${e.message}`);
+            });
+        }
+        toast.success("会话已删除（连接记录保留，可重连恢复）");
+        return undefined;
+      })
+      .catch((e: Error) => toast.error(`删除失败：${e.message}`))
+      .finally(() => {
+        setDeleting(false);
+        setConfirmOpen(false);
+        setAlsoDeleteRecord(false);
         onClose();
         onChanged();
-      })
-      .catch((e: Error) => toast.error(`断开失败：${e.message}`));
+      });
   };
 
   return (
-    <Dialog open={!!session} onOpenChange={(v) => !v && onClose()}>
+    <Dialog
+      open={!!session}
+      onOpenChange={(v) => {
+        if (!v && !confirmOpen) onClose();
+      }}
+    >
       <DialogContent className="flex h-[85vh] w-[85vw] max-w-5xl flex-col overflow-hidden sm:max-w-5xl">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex flex-wrap items-center gap-2 font-mono text-base">
@@ -51,10 +94,10 @@ export function WorkbenchSheet({ session, taskId, onClose, onChanged }: Props) {
             </Badge>
           </DialogTitle>
           <DialogDescription className="flex items-center justify-between gap-3">
-            <span>会话 {sessionId} · 命令与文件操作仅经此会话发往目标，不回落本地执行</span>
-            <Button size="sm" variant="outline" onClick={disconnect}>
-              <UnplugIcon className="mr-1 size-3.5" />
-              断开
+            <span>会话 {sessionId} · 会话内操作仅经此会话发往目标，不回落本地执行</span>
+            <Button size="sm" variant="outline" onClick={() => setConfirmOpen(true)}>
+              <Trash2Icon className="mr-1 size-3.5" />
+              删除会话
             </Button>
           </DialogDescription>
         </DialogHeader>
@@ -62,16 +105,61 @@ export function WorkbenchSheet({ session, taskId, onClose, onChanged }: Props) {
           <TabsList className="shrink-0">
             <TabsTrigger value="exec">命令终端</TabsTrigger>
             <TabsTrigger value="files">文件管理</TabsTrigger>
+            <TabsTrigger value="basics">基础信息</TabsTrigger>
+            <TabsTrigger value="sql">数据库</TabsTrigger>
+            <TabsTrigger value="plugins">插件</TabsTrigger>
           </TabsList>
-          {/* 终端页签占满剩余高度（原版形态：黑底回显区 + 底部输入行），不外层滚动；key 使会话切换时状态重置 */}
+          {/* 终端/文件页签占满剩余高度（原版形态），不外层滚动；key 使会话切换时状态重置 */}
           <TabsContent value="exec" className="mt-3 flex min-h-0 flex-1 flex-col">
             {sessionId ? <WorkbenchTerminal key={sessionId} sessionId={sessionId} /> : null}
           </TabsContent>
           <TabsContent value="files" className="mt-3 flex min-h-0 flex-1 flex-col">
             {sessionId ? <WorkbenchFiles key={sessionId} sessionId={sessionId} taskId={taskId} /> : null}
           </TabsContent>
+          {/* 信息型页签内容滚动 */}
+          <TabsContent value="basics" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+            {sessionId ? <BasicsPanel sessionId={sessionId} initialBasics={session?.basicsInfo} /> : null}
+          </TabsContent>
+          <TabsContent value="sql" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+            {sessionId ? <SQLPanel sessionId={sessionId} /> : null}
+          </TabsContent>
+          <TabsContent value="plugins" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+            {sessionId ? <PluginsPanel sessionId={sessionId} /> : null}
+          </TabsContent>
         </Tabs>
       </DialogContent>
+
+      {/* 删除会话确认（原版语义：断开并移除，目标马文件不清除，不可撤销） */}
+      <Dialog open={confirmOpen} onOpenChange={(v) => !deleting && setConfirmOpen(v)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base">删除会话</DialogTitle>
+            <DialogDescription>
+              将断开并移除该 webshell 会话（{session?.payload} · 资产 {session?.assetId}），目标上的马文件不会被清除。
+              此操作不可撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <label htmlFor="wb-del-record" className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id="wb-del-record"
+              checked={alsoDeleteRecord}
+              onCheckedChange={(v) => setAlsoDeleteRecord(v === true)}
+              disabled={!recordId}
+            />
+            <span className={recordId ? "" : "text-muted-foreground"}>
+              同时删除连接记录{recordId ? "" : "（未找到对应记录）"}
+            </span>
+          </label>
+          <DialogFooter>
+            <Button variant="outline" size="sm" disabled={deleting} onClick={() => setConfirmOpen(false)}>
+              取消
+            </Button>
+            <Button size="sm" variant="destructive" disabled={deleting} onClick={doDelete}>
+              {deleting ? "删除中…" : "删除"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
