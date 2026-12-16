@@ -2009,7 +2009,8 @@ export interface SecuritySkillInput {
 }
 
 /** 哥斯拉连接记录（服务端自动保存；不含凭据）。 */
-export interface GodzillaRecord {  id: string;
+export interface GodzillaRecord {
+  id: string;
   taskId: string;
   assetId: number;
   url: string;
@@ -2031,6 +2032,20 @@ export interface GodzillaRecordConnectResult extends GodzillaSessionResult {
   taskId?: string;
   assetId?: number;
   targetUrl?: string;
+}
+
+/** 内网作战台账合并行：活跃会话（gzSessionList）或历史记录（godzilla_records）。
+ *  两源共用展示字段；active=true 时 sessionId 可用，false 时 recordId 可用。 */
+export interface IntranetSessionRow {
+  active: boolean;
+  sessionId?: string;
+  recordId?: string;
+  assetId: number;
+  targetUrl: string;
+  payload: string;
+  cryption: string;
+  remark?: string;
+  createdAt: string;
 }
 
 export interface GodzillaFileEntry {

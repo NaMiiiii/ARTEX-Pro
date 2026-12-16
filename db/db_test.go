@@ -65,6 +65,7 @@ func TestBuiltinSkillVisibilityDefaults(t *testing.T) {
 		"playwright-cli",
 		"redteam-cyberspace-attack-surface",
 		"scopesentry",
+		"vshell-operator",
 		"web-app-penetration-testing",
 	}
 	if len(builtinSkillVisibility) != len(wantSkills) {
@@ -77,6 +78,8 @@ func TestBuiltinSkillVisibilityDefaults(t *testing.T) {
 			want = []string{"worker"}
 		} else if name == "interpret-cyberspace-observations" {
 			want = []string{"auto"}
+		} else if name == "vshell-operator" {
+			want = []string{"pentest", "worker"}
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s visibility=%v, want agents %v", name, got, want)

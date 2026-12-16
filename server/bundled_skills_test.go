@@ -30,6 +30,7 @@ func TestBundledCoreSkillsLoad(t *testing.T) {
 		"playwright-cli",
 		"redteam-cyberspace-attack-surface",
 		"scopesentry-mcp",
+		"vshell-operator",
 		"web-app-penetration-testing",
 	}
 	for _, name := range want {

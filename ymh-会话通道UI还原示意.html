@@ -1,0 +1,2423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>artex-ymh 内网作战 · 会话通道 UI 还原示意（完整版）</title>
+<style>
+  :root{
+    --bg:#fafafa; --card:#ffffff; --fg:#0a0a0a; --muted-fg:#737373; --muted:#f5f5f5;
+    --border:#e5e5e5; --secondary:#f5f5f5; --secondary-fg:#171717;
+    --blue:#2563eb; --emerald:#10b981; --emerald-d:#059669; --red:#dc2626; --amber:#f59e0b;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{background:#ececec;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Segoe UI",sans-serif;color:var(--fg);font-size:13px;line-height:1.5}
+  .caption{height:36px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:12px;color:#525252;background:#e2e2e2;border-bottom:1px solid #d4d4d4;white-space:nowrap;overflow:hidden}
+  .caption b{font-weight:600;color:#171717}
+  .caption .cspacer{flex:1}
+  .cap-seg{display:inline-flex;background:#d0d0d0;border-radius:8px;padding:2px;gap:2px}
+  .cap-seg button{height:24px;padding:0 10px;border-radius:6px;border:none;background:transparent;font-size:11.5px;color:#404040;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .cap-seg button.on{background:#fff;color:#0a0a0a;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .app{display:flex;height:calc(100vh - 36px);min-height:780px;background:var(--bg);overflow:hidden;position:relative}
+  /* ---------- sidebar ---------- */
+  .side{width:196px;flex:none;background:#fafafa;border-right:1px solid var(--border);display:flex;flex-direction:column;padding:10px 8px 6px;overflow:auto}
+  .brand{display:flex;align-items:center;gap:8px;padding:6px 8px 12px;font-weight:600;font-size:13px;flex:none}
+  .brand .logo{width:24px;height:24px;border-radius:7px;background:#171717;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px}
+  .side-group{padding:8px 8px 4px;font-size:11px;color:var(--muted-fg);letter-spacing:.02em;flex:none}
+  .nav-item{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;border-radius:8px;color:#404040;font-size:12.5px;cursor:default;flex:none;user-select:none}
+  .nav-item .ni{width:15px;height:15px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+  .nav-item .ni svg{width:15px;height:15px}
+  .nav-item:hover{background:#f0f0f0}
+  .nav-item.active{background:#171717;color:#fff}
+  .side .spacer{flex:1}
+  .side-foot{display:flex;align-items:center;gap:8px;padding:8px;border-top:1px solid var(--border);font-size:12px;color:var(--muted-fg);flex:none;margin-top:8px}
+  .avatar{width:22px;height:22px;border-radius:50%;background:#d4d4d4;display:flex;align-items:center;justify-content:center;font-size:10px;color:#404040}
+  /* ---------- main ---------- */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  .topbar{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--border);background:#fafafa;font-size:12px;color:var(--muted-fg)}
+  .topbar .crumb b{color:#171717;font-weight:500}
+  .content{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px 20px 16px;overflow:hidden}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+  .head-left{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+  .head-left .ic{width:20px;height:20px;color:var(--muted-fg);display:inline-flex}
+  .head-left .ic svg{width:20px;height:20px}
+  .head h1{font-size:20px;font-weight:600;margin:0;letter-spacing:-.01em}
+  .badge{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .badge.secondary{background:var(--secondary);color:var(--secondary-fg);border:1px solid transparent}
+  .badge.outline{background:transparent;color:#404040;border:1px solid var(--border)}
+  .badge.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}
+  .badge.emerald{color:var(--emerald-d);background:#ecfdf5}
+  .badge.red{color:var(--red);background:#fef2f2}
+  .head-right{display:flex;align-items:center;gap:8px;flex:none}
+  .select{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;width:192px;color:#262626;cursor:pointer;user-select:none}
+  .select .chev{width:13px;height:13px;color:#a3a3a3;display:inline-flex}
+  .select .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .select .menu{display:none;position:absolute;top:36px;left:0;right:0;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.12);padding:4px;z-index:40}
+  .select.open .menu{display:block}
+  .select .menu .mi{padding:7px 9px;border-radius:6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .select .menu .mi:hover{background:#f5f5f5}
+  .select .menu .mi.on{background:#f0f0f0;font-weight:600}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 11px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:12px;color:#171717;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .btn:hover{background:#f5f5f5}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn:disabled:hover{background:#fff}
+  .btn.sm{height:28px;padding:0 9px;font-size:12px;border-radius:7px}
+  .btn.xs{height:28px;padding:0 8px;font-size:12px;border-radius:7px}
+  .btn.ghost{border-color:transparent;background:transparent}
+  .btn.ghost:hover{background:#f5f5f5}
+  .btn.icon{width:28px;padding:0;flex:none}
+  .btn.ghost.danger{color:var(--muted-fg)}
+  .btn.ghost.danger:hover{color:var(--red);background:#fef2f2}
+  .btn.primary{background:#171717;color:#fff;border-color:#171717}
+  .btn.primary:hover{background:#262626}
+  .btn.primary:disabled:hover{background:#171717}
+  .btn.destructive{background:#dc2626;color:#fff;border-color:#dc2626}
+  .btn.destructive:hover{background:#b91c1c}
+  .btn.destructive:disabled:hover{background:#dc2626}
+  .btn svg{width:14px;height:14px;flex:none}
+  .spin{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  /* card */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+  /* topology */
+  .topo{height:clamp(228px,36vh,350px);flex:none;position:relative;background:#f0f2f7;overflow:hidden}
+  .topo svg.lines{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .tnode{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;user-select:none}
+  .tnode .circ{display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 2px 6px rgba(15,23,42,.10);transition:transform .12s ease}
+  .tnode:hover .circ{transform:scale(1.08)}
+  .tnode .tlbl{font-size:10px;color:#475569;background:rgba(255,255,255,.78);padding:1px 5px;border-radius:4px;white-space:nowrap;line-height:1.35}
+  .tnode.sel .circ{box-shadow:0 0 0 3px rgba(37,99,235,.35),0 2px 6px rgba(15,23,42,.12)}
+  .topo-legend{position:absolute;top:12px;left:12px;max-width:372px;display:flex;flex-direction:column;gap:9px;background:rgba(255,255,255,.95);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:11.5px;box-shadow:0 2px 10px rgba(15,23,42,.06);backdrop-filter:blur(4px);z-index:5}
+  .topo-legend .r1{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted-fg)}
+  .topo-legend .r1 b{color:#0a0a0a;font-variant-numeric:tabular-nums}
+  .topo-legend .r1 .alive{color:var(--emerald-d)}
+  .topo-legend .r1 .icbtn{width:24px;height:24px;border:none;background:transparent;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#525252}
+  .topo-legend .r1 .icbtn:hover{background:#f0f0f0}
+  .topo-legend .r1 .icbtn svg{width:14px;height:14px}
+  .topo-legend .segs{display:flex;flex-wrap:wrap;gap:4px 12px;color:#171717}
+  .topo-legend .segs span{display:inline-flex;align-items:center;gap:6px}
+  .topo-legend .segs i{width:12px;height:12px;border-radius:50%;display:inline-block}
+  .topo-legend .rowsep{display:flex;flex-wrap:wrap;gap:4px 12px;border-top:1px solid #ececec;padding-top:8px;color:#525252}
+  .topo-legend .rowsep span{display:inline-flex;align-items:center;gap:6px}
+  .lg-sess{width:12px;height:12px;border-radius:50%;border:2px solid var(--emerald-d);background:#d4d4d4;display:inline-block}
+  .lg-nosess{width:12px;height:12px;border-radius:50%;border:1px solid rgba(255,255,255,.85);background:#a3a3a3;display:inline-block}
+  .lg-cb{width:12px;height:12px;border-radius:50%;background:#64748b;display:inline-flex;align-items:center;justify-content:center}
+  .lg-line{width:16px;height:2px;border-radius:999px;background:#10b981;display:inline-block}
+  .lg-dash{width:16px;height:0;border-top:2px dashed #a3a3a3;display:inline-block}
+  .topo-legend .hint{color:#8a8a8a;border-top:1px solid #ececec;padding-top:8px;line-height:1.6;margin:0}
+  .topo-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted-fg);font-size:12.5px}
+  /* tabs */
+  .tabs{display:flex;flex-direction:column;min-height:0;flex:1}
+  .tablist{display:inline-flex;background:var(--muted);border-radius:9px;padding:3px;width:fit-content;gap:2px;flex:none}
+  .tab{height:28px;padding:0 14px;border-radius:7px;font-size:12.5px;color:#525252;display:inline-flex;align-items:center;cursor:pointer;border:none;background:transparent;font-family:inherit;white-space:nowrap}
+  .tab.on{background:#fff;color:#0a0a0a;box-shadow:0 1px 2px rgba(0,0,0,.06);font-weight:500}
+  .tabbody{margin-top:8px;min-height:0;flex:1;display:flex;flex-direction:column}
+  .filterbar{display:flex;align-items:center;gap:8px;padding:0 2px 8px;font-size:12px;flex:none;flex-wrap:wrap}
+  .filterbar .clearhost{width:20px;height:20px;border:1px solid var(--border);background:#fff;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;color:#525252}
+  .filterbar .clearhost:hover{background:#f5f5f5}
+  .filterbar .clearhost svg{width:11px;height:11px}
+  /* table */
+  .tablewrap{overflow:auto;min-height:0;flex:1;border-radius:var(--radius)}
+  .tablewrap.cardwrap{background:#fff;border:1px solid var(--border);overflow:auto}
+  table{border-collapse:collapse;font-size:12.5px;width:100%}
+  thead th{position:sticky;top:0;z-index:2;background:#fff;text-align:left;font-weight:500;color:#404040;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap;font-size:12px}
+  tbody td{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#fafafa}
+  .monox{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:var(--muted-fg)}
+  .url{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:var(--blue);text-decoration:none;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}
+  .url:hover{text-decoration:underline}
+  .cell-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+  .cell-mono small{display:block;font-size:10px;color:var(--muted-fg);font-family:inherit}
+  .kindcell{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none}
+  .dot.green{background:var(--emerald)}
+  .dot.gray{background:#a3a3a3}
+  .dot.red{background:var(--red)}
+  .actions{display:flex;align-items:center;gap:5px}
+  .hb{font-size:12px;color:var(--muted-fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .emptycell{text-align:center;padding:34px 12px !important;color:var(--muted-fg);font-size:12.5px}
+  .errtext{color:var(--red);font-size:11.5px;line-height:1.45;word-break:break-all}
+  code.secret{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;background:#f5f5f5;border:1px solid #ececec;border-radius:5px;padding:2px 6px;color:#262626}
+  .vf{display:inline-flex;align-items:center}
+  .vf svg{width:16px;height:16px}
+  .vf.ok{color:#10b981}
+  .vf.no{color:#a3a3a3}
+  .cred-filter{display:flex;align-items:center;gap:8px;padding:0 2px 8px;flex:none}
+  .input{height:32px;border:1px solid var(--border);border-radius:8px;padding:0 10px;font-size:12px;font-family:inherit;flex:1;min-width:0;outline:none;color:#0a0a0a;background:#fff}
+  .input:focus{border-color:#a3a3a3}
+  .input.sm{height:28px;font-size:12px}
+  .input:disabled{background:#fafafa;opacity:.7}
+  .input::placeholder,textarea::placeholder{color:#a3a3a3}
+  /* sheet */
+  .sheet-mask{position:fixed;inset:0;background:rgba(0,0,0,.06);display:none;z-index:50}
+  .sheet-mask.show{display:block}
+  .sheet{position:fixed;top:0;right:0;bottom:0;width:832px;max-width:96vw;background:#fff;border-left:1px solid var(--border);box-shadow:-14px 0 38px rgba(0,0,0,.12);display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s ease;z-index:55}
+  .sheet.open{transform:translateX(0)}
+  .sheet-head{padding:16px 20px 12px;border-bottom:1px solid var(--border);flex:none}
+  .sheet-head .trow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .sheet-head .t{font-size:15px;font-weight:600;line-height:1.3}
+  .sheet-head .xbtn{width:28px;height:28px;border:none;background:transparent;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#737373;flex:none}
+  .sheet-head .xbtn:hover{background:#f5f5f5;color:#171717}
+  .sheet-head .xbtn svg{width:15px;height:15px}
+  .sheet-head .sub{font-size:11.5px;color:var(--muted-fg);font-family:ui-monospace,Menlo,monospace;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sheet-badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:8px}
+  .sheet-del{margin-left:auto;height:28px;padding:0 8px;border-radius:7px;border:none;background:transparent;color:var(--muted-fg);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-family:inherit}
+  .sheet-del:hover{color:var(--red);background:#fef2f2}
+  .sheet-del svg{width:14px;height:14px}
+  .sheet-tabs{padding:12px 20px 0;flex:none}
+  .sheet-body{padding:12px 20px 16px;flex:1;min-height:0;display:flex;flex-direction:column}
+  .panel{flex:1;min-height:0;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff}
+  .panel.hidden{display:none !important}
+  /* terminal */
+  .term{flex:1;min-height:0;overflow:auto;background:#0a0a0a;padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.65}
+  .term .cmd{color:#34d399}
+  .term .out{color:#e5e5e5;margin:0;white-space:pre-wrap;word-break:break-all;font-family:inherit;font-size:inherit}
+  .term .err{color:#f87171;margin:0;white-space:pre-wrap;word-break:break-all;font-family:inherit;font-size:inherit}
+  .term .meta{color:#525252;font-size:10px;margin-top:2px}
+  .term .meta.warn{color:#fbbf24}
+  .term .noneout{color:#525252}
+  .term .termhint{color:#737373}
+  .term-entry{margin-bottom:12px}
+  .term-entry:last-child{margin-bottom:0}
+  .term-form{display:flex;align-items:center;gap:8px;border-top:1px solid var(--border);padding:8px 10px;background:#fff;flex:none}
+  .term-form .ps1{color:var(--emerald-d);font-family:ui-monospace,Menlo,monospace;font-size:12px;padding-left:2px}
+  .select.small{width:100px;height:28px;min-width:0;font-size:11.5px;border-radius:7px;padding:0 8px;flex:none}
+  .select.small .menu{top:31px;font-size:11.5px}
+  /* file manager */
+  .fm{flex:1;min-height:0;display:flex;flex-direction:column}
+  .fm-top{flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--border)}
+  .fm-pathform{display:flex;align-items:center;gap:8px;padding:8px;flex:none}
+  .fm-list{flex:1;min-height:0;overflow:auto}
+  .fm-list table{min-width:0}
+  .fm-list thead th{padding:8px 12px}
+  .fm-list tbody tr{cursor:pointer}
+  .fm-list tbody td{padding:7px 12px}
+  .fm-empty{padding:34px 12px;text-align:center;font-size:12px;color:var(--muted-fg)}
+  .fm-rowname{display:flex;align-items:center;gap:8px;min-width:0}
+  .fm-rowname svg{width:14px;height:14px;flex:none}
+  .fm-rowname .dir{color:#f59e0b}
+  .fm-rowname .file{color:var(--muted-fg)}
+  .fm-rowname .trunc{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fm-rowsize{text-align:right;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--muted-fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .fm-bottom{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px}
+  .fm-filebar{display:flex;align-items:center;gap:8px;flex:none}
+  .fm-hints{font-size:11px;color:#b45309;margin:0;line-height:1.5;flex:none}
+  .fm-hints:empty{display:none}
+  textarea.fm-editor{flex:1;min-height:0;resize:none;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;outline:none;color:#0a0a0a;background:#fff}
+  textarea.fm-editor:focus{border-color:#a3a3a3}
+  /* generator / register sheet */
+  .gsheet-body{padding:12px 20px 16px;flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:auto}
+  .gform{display:flex;flex-direction:column;gap:10px;flex:none}
+  .grow2{display:flex;gap:10px;flex:none;flex-wrap:wrap}
+  .grow2 > .gfield{flex:1;min-width:200px}
+  .gfield{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .glabel{font-size:12px;font-weight:500;color:#262626;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .glabel small{font-weight:400;color:var(--muted-fg);font-size:11px}
+  select.input{padding:0 8px;cursor:pointer}
+  .gnotice{border:1px solid #fde68a;background:#fffbeb;color:#92400e;border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.6;flex:none}
+  .gerr{color:var(--red);font-size:12px;line-height:1.55;flex:none}
+  .gerr:empty{display:none}
+  .gresult{border:1px solid var(--border);border-radius:10px;overflow:hidden;flex:none}
+  .gresult .gh{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;font-weight:600;background:#fafafa}
+  .gresult .gh .badge{font-weight:500}
+  .gkv{display:flex;flex-direction:column}
+  .gkv .row{display:flex;gap:10px;padding:7px 12px;border-bottom:1px solid #f1f1f1;font-size:12px;align-items:flex-start}
+  .gkv .row:last-child{border-bottom:none}
+  .gkv .k{width:116px;flex:none;color:var(--muted-fg);padding-top:1px}
+  .gkv .v{flex:1;min-width:0;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55}
+  .gkv .v.plain{font-family:inherit;font-size:12px}
+  .gkv .v.warn{color:#b45309}
+  .gcode pre{margin:0;padding:10px 12px;background:#0a0a0a;color:#e5e5e5;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.6;max-height:230px;overflow:auto;white-space:pre;tab-size:2}
+  .gtools{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--border);background:#fff;flex-wrap:wrap}
+  .gfade{color:var(--muted-fg);font-size:12px;line-height:1.65;flex:none;padding:22px 4px;text-align:center}
+  /* dialogs */
+  .dlg-mask{position:fixed;inset:0;background:rgba(0,0,0,.42);display:none;align-items:center;justify-content:center;z-index:70;padding:16px}
+  .dlg-mask.show{display:flex}
+  .dlg{width:460px;max-width:100%;background:#fff;border-radius:12px;border:1px solid var(--border);box-shadow:0 20px 50px rgba(0,0,0,.22);padding:20px}
+  .dlg h3{margin:0 0 8px;font-size:15.5px;font-weight:600}
+  .dlg p{margin:0;font-size:12.5px;color:#525252;line-height:1.65;word-break:break-word}
+  .dlg .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+  /* toasts */
+  .toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:90;pointer-events:none}
+  .toast{min-width:220px;max-width:420px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.14);padding:10px 12px;display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:#171717;line-height:1.5;animation:tin .18s ease}
+  .toast svg{width:15px;height:15px;flex:none;margin-top:2px}
+  .toast.ok svg{color:var(--emerald-d)}
+  .toast.bad svg{color:var(--red)}
+  .toast.info svg{color:#525252}
+  @keyframes tin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  /* task detail view */
+  .tv-crumb{font-size:12px;color:var(--muted-fg);flex:none}
+  .tv-head{display:flex;align-items:center;gap:10px;flex:none;flex-wrap:wrap}
+  .tv-head h2{margin:0;font-size:19px;font-weight:600}
+  .tv-tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);flex:none;overflow:auto}
+  .tv-tab{height:34px;padding:0 12px;border:none;background:transparent;font-family:inherit;font-size:12.5px;color:#525252;cursor:default;border-bottom:2px solid transparent;white-space:nowrap}
+  .tv-tab.on{color:#0a0a0a;font-weight:600;border-bottom-color:#171717}
+  .tv-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-bottom:8px}
+  .tcard{background:#fff;border:1px solid var(--border);border-radius:12px;flex:none}
+  .tcard-h{padding:14px 16px 6px}
+  .tcard-t{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;flex-wrap:wrap}
+  .tcard-t svg{width:16px;height:16px;flex:none}
+  .tcard-t .sub{font-size:12px;font-weight:400;color:var(--muted-fg)}
+  .tcard-c{padding:8px 16px 16px;display:flex;flex-direction:column;gap:6px}
+  .prow{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12.5px;flex-wrap:wrap}
+  .prow .pkind{flex:none;border-radius:5px;background:var(--muted);color:var(--muted-fg);padding:1px 6px;font-size:11.5px}
+  .prow .pval{flex:1;min-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+  .prow .pmeta{flex:none;color:var(--muted-fg);font-size:11.5px;font-variant-numeric:tabular-nums}
+  .scoperow{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12.5px}
+  .scoperow .pkind{flex:none;border-radius:5px;background:var(--muted);color:var(--muted-fg);padding:1px 6px;font-size:11.5px}
+  .scoperow .sv{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .scoperow .pmeta{flex:none;color:var(--muted-fg);font-size:11.5px}
+  .note-dash{border:1px dashed #d4d4d4;border-radius:10px;padding:12px 14px;font-size:12px;color:var(--muted-fg);line-height:1.65;flex:none}
+  .kbd{font-family:ui-monospace,Menlo,monospace;font-size:11px;background:#f5f5f5;border:1px solid #e5e5e5;border-radius:4px;padding:1px 5px}
+  .hiddenfile{display:none !important}
+</style>
+</head>
+<body>
+
+<!-- ============ SVG 图标库 ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-bug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-folder-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v4"/><path d="m15 13-3 3-3-3"/></symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V8a3 3 0 0 0-3-3Z"/><path d="M9 8a3 3 0 0 0-3 3 3 3 0 0 0 3 3"/><path d="M15 8a3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/><path d="M9 14h.01"/><path d="M15 14h.01"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6V8Z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9Z"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4Z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h6"/></symbol>
+  <symbol id="i-scroll" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M15 8h-5"/><path d="M15 12h-5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-loader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></symbol>
+  <symbol id="i-handoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 12H3"/><path d="m11 18 6-6-6-6"/><path d="M21 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="i-checkcircle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-minuscircle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" x2="16" y1="12" y2="12"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-chevdown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-unplug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+</svg>
+
+<!-- ============ 顶部说明栏 ============ -->
+<div class="caption">
+  <b>还原示意 · artex-ymh 内网作战 / 会话通道</b>
+  <span>基于 artex-ymh-main 源码重绘 · 全部为静态演示数据 · 不连接后端</span>
+  <span class="cspacer"></span>
+  <div class="cap-seg" id="capSeg">
+    <button data-view="intranet" class="on">内网作战 /intranet</button>
+    <button data-view="task">任务详情 → 待授权网段</button>
+  </div>
+</div>
+
+<div class="app">
+  <!-- 侧边栏（按 sidebar-items.ts 还原） -->
+  <aside class="side" id="side"></aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb" id="crumb"></div>
+      <div>静态示意页 · 所有操作仅更新本页内存态</div>
+    </div>
+
+    <!-- ============ 视图一：内网作战 ============ -->
+    <div class="content" id="page-intranet">
+      <div class="head">
+        <div class="head-left">
+          <span class="ic"><svg><use href="#i-radar"/></svg></span>
+          <h1>内网作战</h1>
+          <span class="badge secondary" id="badgeSessions">会话 0/0</span>
+          <span class="badge secondary" id="badgeTunnels">隧道 0</span>
+          <span class="badge secondary" id="badgeCreds">凭据 0</span>
+        </div>
+        <div class="head-right">
+          <button class="btn sm" id="btnGenShell" title="生成 Webshell 马体 / 连接会话（哥斯拉参数表单）">
+            <svg><use href="#i-sparkles"/></svg> 生成 Webshell
+          </button>
+          <div class="select" id="taskSelect" tabindex="0">
+            <span class="lbl" id="taskSelectLabel">全部任务</span>
+            <span class="chev"><svg width="13" height="13"><use href="#i-chevdown"/></svg></span>
+            <div class="menu" id="taskMenu"></div>
+          </div>
+          <button class="btn sm" id="btnRefreshAll" title="刷新内网总览">
+            <svg id="refreshAllIcon"><use href="#i-refresh"/></svg> 刷新
+          </button>
+        </div>
+      </div>
+
+      <!-- 拓扑图 -->
+      <div class="card">
+        <div class="topo" id="topo">
+          <svg class="lines" id="topoLines" viewBox="0 0 1000 400" preserveAspectRatio="none"></svg>
+          <div id="topoNodes"></div>
+          <div class="topo-legend" id="topoLegend"></div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <div class="tablist" id="intranetTabs">
+          <button class="tab on" data-tab="sessions">会话</button>
+          <button class="tab" data-tab="tunnels">隧道</button>
+          <button class="tab" data-tab="creds">凭据</button>
+        </div>
+        <div class="tabbody" id="tabBody"></div>
+      </div>
+    </div>
+
+    <!-- ============ 视图二：任务详情 → 待授权网段 ============ -->
+    <div class="content hiddenfile" id="page-task">
+      <div class="tv-crumb">功能 / 任务 / 任务详情 #21 / 概览</div>
+      <div class="tv-head">
+        <h2>办公网内网渗透</h2>
+        <span class="badge secondary">任务 #21</span>
+        <span class="badge outline">状态 执行中</span>
+        <span class="badge emerald">存活会话 2</span>
+      </div>
+      <div class="tv-tabs">
+        <button class="tv-tab on">概览</button>
+        <button class="tv-tab">资产</button>
+        <button class="tv-tab">拓扑图</button>
+        <button class="tv-tab">发现</button>
+        <button class="tv-tab">测试范围</button>
+        <button class="tv-tab">报告</button>
+        <button class="tv-tab">会话</button>
+      </div>
+      <div class="tv-body" id="taskBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 工作台 Sheet ============ -->
+<div class="sheet-mask" id="sheetMask"></div>
+<div class="sheet" id="sheet"></div>
+
+<!-- ============ 生成 Webshell / 连接会话（哥斯拉）Sheet ============ -->
+<div class="sheet-mask" id="genMask" style="z-index:51"></div>
+<div class="sheet" id="genSheet" style="width:680px;z-index:56"></div>
+
+<!-- ============ 对话框 ============ -->
+<div class="dlg-mask" id="dlgMask">
+  <div class="dlg" role="alertdialog" aria-modal="true">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgDesc"></p>
+    <div class="foot">
+      <button class="btn sm" id="dlgCancel">取消</button>
+      <button class="btn sm primary" id="dlgOk">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Toast ============ -->
+<div class="toasts" id="toasts"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ======================================================================
+  // 工具函数
+  // ======================================================================
+  function esc(s){
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function ic(name, cls){
+    return '<svg class="' + (cls || "") + '" aria-hidden="true"><use href="#' + name + '"/></svg>';
+  }
+  function pad2(n){ return n < 10 ? "0" + n : String(n); }
+  // 与 ymh format.ts 的 fmtTime 对齐：toLocaleString("zh-CN", {month,day,hour,minute,second})
+  function fmtTime(ts){
+    if (!ts) return "—";
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    return pad2(d.getMonth() + 1) + "/" + pad2(d.getDate()) + " " +
+      pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+  function fmtBytes(n){
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1024 / 1024).toFixed(1) + " MB";
+  }
+  function delay(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+  // ======================================================================
+  // Toast
+  // ======================================================================
+  var toastBox = document.getElementById("toasts");
+  function toast(kind, msg){
+    var div = document.createElement("div");
+    div.className = "toast " + (kind === "success" ? "ok" : kind === "error" ? "bad" : "info");
+    var icon = kind === "success" ? "i-checkcircle" : kind === "error" ? "i-minuscircle" : "i-activity";
+    div.innerHTML = ic(icon) + "<div>" + esc(msg) + "</div>";
+    toastBox.appendChild(div);
+    setTimeout(function(){
+      div.style.transition = "opacity .25s ease, transform .25s ease";
+      div.style.opacity = "0";
+      div.style.transform = "translateY(6px)";
+      setTimeout(function(){ if (div.parentNode) div.parentNode.removeChild(div); }, 260);
+    }, 3200);
+  }
+
+  // ======================================================================
+  // 演示数据（全部为静态示意数据）
+  // ======================================================================
+  var state = {
+    view: "intranet",
+    tab: "sessions",
+    taskId: "all",
+    hostFilter: null,            // { id, ip }
+    credFilter: "",
+    loadingTopology: false,
+    loadingSessions: false,
+    loadingTunnels: false,
+    probingId: null,
+    tasks: [
+      { id: 21, name: "办公网内网渗透" },
+      { id: 20, name: "边界突破与立足点" },
+      { id: 19, name: "域控横向移动" },
+      { id: 18, name: "外网资产测绘" }
+    ],
+    sessions: [
+      { id: 12, kind: "eval", lang: "php", platform: "Linux www-data", url: "http://10.10.1.11/uploads/shell.php", host_asset_id: "10.10.1.11", status: "alive", last_beat: "2026-12-16T18:12:40+08:00", created_by_task: 21 },
+      { id: 13, kind: "cmd", lang: "phpcmd", platform: "Linux www-data", url: "http://10.10.1.11/static/inc_cmd.php", host_asset_id: "10.10.1.11", status: "alive", last_beat: "2026-12-16T18:12:36+08:00", created_by_task: 21 },
+      { id: 14, kind: "jsp", lang: "jsp", platform: "Windows 2019 IIS", url: "https://10.10.2.31/app/exp.jsp", host_asset_id: "10.10.2.31", status: "alive", last_beat: "2026-12-16T18:12:22+08:00", created_by_task: 21 },
+      { id: 15, kind: "aspx", lang: "aspx", platform: "Windows 2019 IIS", url: "http://10.10.1.5/owa/auth_aa.aspx", host_asset_id: "10.10.1.5", status: "alive", last_beat: "2026-12-16T18:11:58+08:00", created_by_task: 19 },
+      { id: 11, kind: "enc", lang: "phpenc", platform: "Linux nginx", url: "http://10.10.1.20/upload/enc_gate.php", host_asset_id: "10.10.1.20", status: "dead", last_beat: "2026-12-16T16:41:07+08:00", created_by_task: 20 }
+    ],
+    tunnels: [
+      { id: 3, task_id: 21, kind: "chisel", state: "alive", listen_host: "0.0.0.0", listen_port: 20001, target_host: "10.10.2.31", target_port: 3389, via_session_id: 12, last_check: "2026-12-16T18:12:31+08:00", error: "" },
+      { id: 5, task_id: 21, kind: "suo5", state: "error", listen_host: "0.0.0.0", listen_port: 20002, target_host: "10.10.3.9", target_port: 8080, via_session_id: 13, last_check: "2026-12-16T18:09:44+08:00", error: "上游握手超时: dial tcp 10.10.3.9:8080: i/o timeout" },
+      { id: 4, task_id: 19, kind: "chisel", state: "alive", listen_host: "127.0.0.1", listen_port: 20003, target_host: "10.10.1.5", target_port: 5985, via_session_id: 15, last_check: "2026-12-16T18:12:10+08:00", error: "" },
+      { id: 2, task_id: 20, kind: "chisel", state: "stopped", listen_host: "0.0.0.0", listen_port: 20000, target_host: "10.10.1.20", target_port: 445, via_session_id: 11, last_check: "2026-12-16T16:45:00+08:00", error: "" }
+    ],
+    creds: [
+      { id: 1, task_id: 21, cred_type: "password", username: "administrator", domain: "CORP", secret_masked: "Ad****!1", source: "10.10.1.11: FileZilla 配置", verified: true, created_at: "2026-12-16T17:02:11+08:00" },
+      { id: 2, task_id: 21, cred_type: "ntlm", username: "svc_backup", domain: "CORP", secret_masked: "a9****3f", source: "10.10.2.31: SAM 转储", verified: false, created_at: "2026-12-16T17:28:45+08:00" },
+      { id: 3, task_id: 21, cred_type: "token", username: "api", domain: "", secret_masked: "ey****Qw", source: "10.10.2.31: 环境变量 API_TOKEN", verified: false, created_at: "2026-12-16T17:40:03+08:00" },
+      { id: 4, task_id: 19, cred_type: "ssh_key", username: "root", domain: "", secret_masked: "----****----", source: "10.10.1.5: /root/.ssh/id_rsa", verified: true, created_at: "2026-12-16T15:10:52+08:00" }
+    ],
+    // 拓扑图底图（节点 = 主机；is_callback = 平台自身回连端）
+    topo: {
+      nodes: [
+        { id: "10.10.1.11", ip: "10.10.1.11", segment: "办公网", is_callback: false, x: 300, y: 118, tag: "WEB-01" },
+        { id: "10.10.1.20", ip: "10.10.1.20", segment: "办公网", is_callback: false, x: 300, y: 286, tag: "DB-02" },
+        { id: "10.10.2.31", ip: "10.10.2.31", segment: "服务器区", is_callback: false, x: 560, y: 104, tag: "APP-03" },
+        { id: "10.10.1.5", ip: "10.10.1.5", segment: "核心区", is_callback: false, x: 540, y: 294, tag: "DC01" },
+        { id: "10.10.3.9", ip: "10.10.3.9", segment: "服务器区", is_callback: false, x: 792, y: 196, tag: "FS-04" },
+        { id: "platform", ip: "", segment: "", is_callback: true, x: 112, y: 200, tag: "平台" }
+      ],
+      edges: [
+        { from: "platform", to: "10.10.1.11", state: "alive" },
+        { from: "platform", to: "10.10.1.20", state: "stopped" },
+        { from: "10.10.1.11", to: "10.10.2.31", state: "alive" },
+        { from: "10.10.1.11", to: "10.10.3.9", state: "error" },
+        { from: "10.10.2.31", to: "10.10.1.5", state: "alive" }
+      ]
+    },
+    // 任务详情：待授权网段 + 测试范围
+    pendingScope: [
+      { id: 1, kind: "网段", value: "10.10.2.0/24", hits: 7, last_seen: "2026-12-16T18:03:22+08:00" },
+      { id: 2, kind: "网段", value: "10.10.3.0/24", hits: 3, last_seen: "2026-12-16T18:10:07+08:00" }
+    ],
+    scopeList: [
+      { value: "10.10.1.0/24", note: "初始授权网段" },
+      { value: "10.10.1.5", note: "手工登记" },
+      { value: "10.10.1.11", note: "手工登记" }
+    ],
+    decidingScope: {}
+  };
+  var SEGMENT_PALETTE = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#f43f5e", "#06b6d4", "#84cc16", "#f97316", "#ec4899", "#14b8a6"];
+  var SEGMENTS = ["办公网", "服务器区", "核心区"];
+  function segmentColor(seg){
+    var idx = Math.max(0, SEGMENTS.indexOf(seg));
+    return SEGMENT_PALETTE[idx % SEGMENT_PALETTE.length];
+  }
+
+  // ======================================================================
+  // 过滤计算
+  // ======================================================================
+  function taskFilteredSessions(){
+    if (state.taskId === "all") return state.sessions.slice();
+    return state.sessions.filter(function(s){ return s.created_by_task === state.taskId; });
+  }
+  function visibleSessions(){
+    var list = taskFilteredSessions();
+    if (state.hostFilter){
+      list = list.filter(function(s){
+        return s.host_asset_id === state.hostFilter.id || s.host_asset_id === state.hostFilter.ip;
+      });
+    }
+    return list;
+  }
+  function taskFilteredTunnels(){
+    if (state.taskId === "all") return state.tunnels.slice();
+    return state.tunnels.filter(function(t){ return t.task_id === state.taskId; });
+  }
+  function taskFilteredCreds(){
+    if (state.taskId === "all") return state.creds.slice();
+    return state.creds.filter(function(c){ return c.task_id === state.taskId; });
+  }
+  function sessionById(id){
+    for (var i = 0; i < state.sessions.length; i++) if (state.sessions[i].id === id) return state.sessions[i];
+    return null;
+  }
+  function taskLabel(t){ return t.name || t.description || ("任务 #" + t.id); }
+  function topoHasData(){
+    // 示意：任务 #18（外网资产测绘）尚未产生内网拓扑数据，用来演示空态
+    return state.taskId !== 18;
+  }
+  function topoData(){
+    if (!topoHasData()) return null;
+    var sessions = taskFilteredSessions();
+    var nodes = state.topo.nodes.map(function(n){
+      var aliveCount = 0;
+      if (!n.is_callback){
+        sessions.forEach(function(s){
+          if (s.status === "alive" && s.host_asset_id === n.ip) aliveCount++;
+        });
+      }
+      return {
+        id: n.id, ip: n.ip, segment: n.segment, is_callback: n.is_callback,
+        x: n.x, y: n.y, tag: n.tag,
+        alive_sessions: aliveCount,
+        has_session: aliveCount > 0
+      };
+    });
+    var nodeIds = {};
+    nodes.forEach(function(n){ nodeIds[n.id] = true; });
+    var edges = state.topo.edges.filter(function(e){ return nodeIds[e.from] && nodeIds[e.to]; });
+    return { nodes: nodes, edges: edges, segments: SEGMENTS };
+  }
+
+  // ======================================================================
+  // 侧边栏 & 面包屑
+  // ======================================================================
+  var NAV = [
+    { group: "功能", items: [
+      ["dashboard", "仪表盘", "i-dashboard"], ["chat", "对话", "i-chat"], ["tasks", "任务", "i-target"],
+      ["findings", "发现", "i-bug"], ["traffic", "流量", "i-activity"], ["commands", "工具执行", "i-terminal"],
+      ["llm-records", "LLM 录制", "i-radio"], ["assets", "资产", "i-network"], ["sync", "资产同步", "i-folder-sync"],
+      ["workspace", "工作空间", "i-folder"], ["intranet", "内网", "i-radar"]
+    ]},
+    { group: "系统", items: [
+      ["llm", "LLM", "i-brain"], ["agents", "Agent", "i-bot"], ["mcp", "MCP", "i-plug"],
+      ["skills", "Skill", "i-sparkles"], ["tools", "工具", "i-wrench"], ["intercept", "拦截规则", "i-shield"],
+      ["approvals", "审批记录", "i-clipboard"], ["logs", "日志", "i-scroll"], ["settings", "系统配置", "i-settings"]
+    ]}
+  ];
+  function renderSidebar(){
+    var h = '<div class="brand"><span class="logo">A</span> ARTEX</div>';
+    NAV.forEach(function(g){
+      h += '<div class="side-group">' + esc(g.group) + '</div>';
+      g.items.forEach(function(it){
+        var id = it[0], title = it[1], icon = it[2];
+        var active = (id === "intranet" && state.view === "intranet") || (id === "tasks" && state.view === "task");
+        h += '<div class="nav-item' + (active ? " active" : "") + '">' +
+          '<span class="ni">' + ic(icon) + '</span>' + esc(title) + '</div>';
+      });
+    });
+    h += '<div class="spacer"></div>' +
+      '<div class="side-foot"><span class="avatar">AD</span><span>admin · 管理员</span></div>';
+    document.getElementById("side").innerHTML = h;
+  }
+  function renderCrumb(){
+    document.getElementById("crumb").innerHTML = state.view === "intranet"
+      ? "功能 / <b>内网作战</b>"
+      : "功能 / 任务 / <b>任务详情 #21</b> / 概览（待授权网段）";
+  }
+
+  // ======================================================================
+  // 顶部计数 + 任务筛选器
+  // ======================================================================
+  function renderHeader(){
+    var ss = taskFilteredSessions();
+    var alive = ss.filter(function(s){ return s.status === "alive"; }).length;
+    document.getElementById("badgeSessions").textContent = "会话 " + alive + "/" + ss.length;
+    document.getElementById("badgeTunnels").textContent = "隧道 " + taskFilteredTunnels().length;
+    document.getElementById("badgeCreds").textContent = "凭据 " + taskFilteredCreds().length;
+
+    var curLabel = "全部任务";
+    if (state.taskId !== "all"){
+      var t = null;
+      state.tasks.forEach(function(x){ if (x.id === state.taskId) t = x; });
+      curLabel = t ? taskLabel(t) : ("任务 #" + state.taskId);
+    }
+    document.getElementById("taskSelectLabel").textContent = curLabel;
+
+    var mh = '<div class="mi' + (state.taskId === "all" ? " on" : "") + '" data-task="all">全部任务</div>';
+    state.tasks.forEach(function(t){
+      mh += '<div class="mi' + (state.taskId === t.id ? " on" : "") + '" data-task="' + t.id + '">' + esc(taskLabel(t)) + '</div>';
+    });
+    document.getElementById("taskMenu").innerHTML = mh;
+
+    var icon = document.getElementById("refreshAllIcon");
+    icon.classList.toggle("spin", !!state.loadingTopology);
+  }
+
+  // ======================================================================
+  // 拓扑图
+  // ======================================================================
+  function renderTopology(){
+    var data = topoData();
+    var linesEl = document.getElementById("topoLines");
+    var nodesEl = document.getElementById("topoNodes");
+    var legendEl = document.getElementById("topoLegend");
+    var topoEl = document.getElementById("topo");
+
+    var oldEmpty = topoEl.querySelector(".topo-empty");
+    if (oldEmpty) oldEmpty.parentNode.removeChild(oldEmpty);
+
+    if (!data){
+      linesEl.innerHTML = "";
+      nodesEl.innerHTML = "";
+      var empty = document.createElement("div");
+      empty.className = "topo-empty";
+      empty.textContent = "暂无拓扑数据";
+      topoEl.appendChild(empty);
+      legendEl.innerHTML =
+        '<div class="r1"><span>暂无拓扑数据</span>' +
+        '<button class="icbtn" id="legendRefresh" title="刷新">' + ic("i-refresh", state.loadingTopology ? "spin" : "") + '</button></div>';
+      bindLegendRefresh();
+      return;
+    }
+
+    // 边：alive 实线绿；stopped/error 虚线灰
+    var byId = {};
+    data.nodes.forEach(function(n){ byId[n.id] = n; });
+    var lineHtml = "";
+    data.edges.forEach(function(e){
+      var a = byId[e.from], b = byId[e.to];
+      if (!a || !b) return;
+      if (e.state === "alive"){
+        lineHtml += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#10b981" stroke-width="2.4" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+      } else {
+        lineHtml += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#a3a3a3" stroke-width="1.8" stroke-dasharray="6 5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+      }
+    });
+    linesEl.innerHTML = lineHtml;
+
+    // 节点
+    var nh = "";
+    data.nodes.forEach(function(n){
+      var size = n.is_callback ? 34 : 26;
+      var left = (n.x / 1000 * 100).toFixed(2) + "%";
+      var top = (n.y / 400 * 100).toFixed(2) + "%";
+      var fill = n.is_callback ? "#64748b" : segmentColor(n.segment);
+      var stroke = n.has_session ? "3px solid #059669" : "1.5px solid rgba(255,255,255,0.85)";
+      var lbl = n.is_callback ? n.tag : (n.alive_sessions > 0 ? n.ip + " (" + n.alive_sessions + ")" : (n.ip || n.id));
+      var title = n.is_callback ? "平台自身（回连端）" : (n.tag + " · " + n.ip + " · " + n.segment + (n.has_session ? " · 存活会话 " + n.alive_sessions : " · 无存活会话"));
+      var sel = state.hostFilter && state.hostFilter.id === n.id ? " sel" : "";
+      var iconSize = n.is_callback ? 16 : 14;
+      nh += '<div class="tnode' + sel + '" data-node="' + esc(n.id) + '" data-callback="' + (n.is_callback ? "1" : "0") + '" data-ip="' + esc(n.ip) + '" style="left:' + left + ';top:' + top + '" title="' + esc(title) + '">' +
+        '<div class="circ" style="width:' + size + 'px;height:' + size + 'px;background:' + fill + ';border:' + stroke + '">' +
+        '<svg width="' + iconSize + '" height="' + iconSize + '" viewBox="0 0 24 24">' +
+        (n.is_callback
+          ? '<path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6-5.9-3.3-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="#fff"/>'
+          : '<rect x="2" y="3" width="20" height="14" rx="2" fill="none" stroke="#fff" stroke-width="2.2"/><line x1="8" x2="16" y1="21" y2="21" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><line x1="12" x2="12" y1="17" y2="21" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>') +
+        '</svg></div>' +
+        '<span class="tlbl">' + esc(lbl) + '</span></div>';
+    });
+    nodesEl.innerHTML = nh;
+
+    // 图例
+    var aliveEdges = data.edges.filter(function(e){ return e.state === "alive"; }).length;
+    var segHtml = data.segments.map(function(s){
+      return '<span><i style="background:' + segmentColor(s) + '"></i>' + esc(s) + '</span>';
+    }).join("");
+    legendEl.innerHTML =
+      '<div class="r1"><span>主机 <b>' + data.nodes.length + '</b> · 存活链路 <b class="alive">' + aliveEdges + '</b></span>' +
+      '<button class="icbtn" id="legendRefresh" title="刷新">' + ic("i-refresh", state.loadingTopology ? "spin" : "") + '</button></div>' +
+      '<div class="segs">' + segHtml + '</div>' +
+      '<div class="rowsep">' +
+        '<span><i class="lg-sess"></i>有存活会话</span>' +
+        '<span><i class="lg-nosess"></i>无会话</span>' +
+        '<span><i class="lg-cb"><svg width="8" height="8" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6-5.9-3.3-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="#fff"/></svg></i>平台自身</span>' +
+        '<span><i class="lg-line"></i>存活隧道</span>' +
+        '<span><i class="lg-dash"></i>停止/失败</span>' +
+      '</div>' +
+      '<p class="hint">力导向布局，可拖拽节点、滚轮缩放；点击主机节点可在下方「会话」页签中过滤该主机的会话。</p>';
+    bindLegendRefresh();
+  }
+  function bindLegendRefresh(){
+    var btn = document.getElementById("legendRefresh");
+    if (btn) btn.addEventListener("click", function(){ refreshAll(); });
+  }
+
+  // ======================================================================
+  // Tabs + 三个台账
+  // ======================================================================
+  function renderTabsBar(){
+    var tabs = document.querySelectorAll("#intranetTabs .tab");
+    Array.prototype.forEach.call(tabs, function(b){
+      b.classList.toggle("on", b.getAttribute("data-tab") === state.tab);
+    });
+  }
+  function renderTabBody(){
+    var el = document.getElementById("tabBody");
+    if (state.tab === "sessions") el.innerHTML = sessionsTabHtml();
+    else if (state.tab === "tunnels") el.innerHTML = tunnelsTabHtml();
+    else el.innerHTML = credsTabHtml();
+  }
+
+  function safeUrlHtml(u){
+    if (/^https?:\/\//i.test(u)){
+      return '<a class="url" href="#" data-url="' + esc(u) + '" title="' + esc(u) + '（示意页不打开外部链接）">' + esc(u) + '</a>';
+    }
+    return '<code class="monox" title="' + esc(u) + '">' + esc(u) + '</code>';
+  }
+
+  function sessionsTabHtml(){
+    var h = "";
+    if (state.hostFilter){
+      h += '<div class="filterbar">' +
+        '<span class="badge secondary">宿主：' + esc(state.hostFilter.ip || state.hostFilter.id) + '</span>' +
+        '<button class="clearhost" id="clearHostFilter" title="清除宿主过滤">' + ic("i-x") + '</button>' +
+        '<span style="color:var(--muted-fg)">来自拓扑图点击 · 仅显示该主机的会话</span>' +
+        '</div>';
+    }
+    h += '<div class="tablewrap cardwrap"><table style="min-width:1060px"><colgroup>' +
+      '<col style="width:70px"/><col style="width:90px"/><col style="width:140px"/><col/>' +
+      '<col style="width:130px"/><col style="width:90px"/><col style="width:140px"/><col style="width:300px"/>' +
+      '</colgroup><thead><tr>' +
+      '<th>ID</th><th>任务</th><th>马型</th><th>URL</th><th>宿主</th><th>状态</th><th>心跳</th><th>操作</th>' +
+      '</tr></thead><tbody>';
+
+    var rows = visibleSessions();
+    if (state.loadingSessions){
+      h += '<tr><td class="emptycell" colspan="8">' + ic("i-loader", "spin") + ' 加载中…</td></tr>';
+    } else if (rows.length === 0){
+      h += '<tr><td class="emptycell" colspan="8">' + (state.hostFilter ? "该主机下暂无会话" : "暂无会话") + '</td></tr>';
+    } else {
+      rows.forEach(function(s){
+        var alive = s.status === "alive";
+        var probing = state.probingId === s.id;
+        h += '<tr data-sid="' + s.id + '">' +
+          '<td><span class="monox">#' + s.id + '</span></td>' +
+          '<td><span class="monox">' + (s.created_by_task ? "#" + s.created_by_task : "—") + '</span></td>' +
+          '<td><div class="kindcell">' +
+            '<span class="badge secondary mono">' + esc(s.kind || "-") + '</span>' +
+            (s.lang ? '<span class="badge outline mono">' + esc(s.lang) + '</span>' : '') +
+          '</div></td>' +
+          '<td>' + safeUrlHtml(s.url) + '</td>' +
+          '<td><span class="cell-mono">' + esc(s.host_asset_id) + '<small>' + esc(s.platform || "") + '</small></span></td>' +
+          '<td><span class="badge secondary" style="gap:6px;' + (alive ? "color:var(--emerald-d)" : "color:var(--muted-fg)") + '">' +
+            '<i class="dot ' + (alive ? "green" : "gray") + '"></i>' + (alive ? "存活" : "失连") + '</span></td>' +
+          '<td><span class="hb">' + fmtTime(s.last_beat) + '</span></td>' +
+          '<td><div class="actions">' +
+            '<button class="btn xs outline" data-act="probe" data-id="' + s.id + '" ' + (probing ? "disabled" : "") + ' title="对目标发无害探针,校验会话存活">' +
+              (probing ? ic("i-loader", "spin") : ic("i-activity")) + ' 探活</button>' +
+            '<button class="btn xs outline" data-act="workbench" data-id="' + s.id + '">' + ic("i-terminal") + ' 工作台</button>' +
+            (alive ? '<button class="btn xs outline" data-act="handoff" data-id="' + s.id + '" title="以该会话立足点主机为初始 scope 创建内网任务">' + ic("i-handoff") + ' 移交内网</button>' : '') +
+            '<button class="btn xs ghost icon danger" data-act="del" data-id="' + s.id + '" title="删除会话">' + ic("i-trash") + '</button>' +
+          '</div></td>' +
+        '</tr>';
+      });
+    }
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  function tunnelStateHtml(st){
+    if (st === "alive") return '<span class="badge secondary" style="gap:6px;color:var(--emerald-d)"><i class="dot green"></i>存活</span>';
+    if (st === "error") return '<span class="badge secondary" style="gap:6px;color:var(--red)"><i class="dot red"></i>失败</span>';
+    if (st === "stopped") return '<span class="badge secondary" style="gap:6px;color:var(--muted-fg)"><i class="dot gray"></i>已停</span>';
+    return '<span class="monox">—</span>';
+  }
+  function tunnelsTabHtml(){
+    var h = '<div style="display:flex;justify-content:flex-end;padding:0 2px 8px;flex:none">' +
+      '<button class="btn xs outline" id="btnRefreshTunnels">' + ic("i-refresh", state.loadingTunnels ? "spin" : "") + ' 刷新</button></div>';
+    h += '<div class="tablewrap cardwrap"><table style="min-width:1040px"><colgroup>' +
+      '<col style="width:70px"/><col style="width:90px"/><col style="width:110px"/><col style="width:90px"/>' +
+      '<col style="width:180px"/><col style="width:170px"/><col style="width:110px"/><col style="width:140px"/><col style="width:160px"/><col style="width:90px"/>' +
+      '</colgroup><thead><tr>' +
+      '<th>ID</th><th>任务</th><th>类型</th><th>状态</th><th>入口</th><th>目标</th><th>经会话</th><th>最近探活</th><th>错误</th><th>操作</th>' +
+      '</tr></thead><tbody>';
+    var rows = taskFilteredTunnels();
+    if (rows.length === 0){
+      h += '<tr><td class="emptycell" colspan="10">暂无隧道</td></tr>';
+    } else {
+      rows.forEach(function(t){
+        var entry = (t.listen_host && t.listen_port) ? (t.listen_host + ":" + t.listen_port) : "";
+        var target = (t.target_host && t.target_port) ? (t.target_host + ":" + t.target_port) : "";
+        var alive = t.state === "alive";
+        h += '<tr>' +
+          '<td><span class="monox">#' + t.id + '</span></td>' +
+          '<td><span class="monox">' + (t.task_id ? "#" + t.task_id : "—") + '</span></td>' +
+          '<td><span class="badge secondary mono">' + esc(t.kind) + '</span></td>' +
+          '<td>' + tunnelStateHtml(t.state) + '</td>' +
+          '<td><span class="cell-mono">' + esc(entry || "—") + '</span></td>' +
+          '<td><span class="cell-mono">' + esc(target || "—") + '</span></td>' +
+          '<td><span class="monox">' + (t.via_session_id ? "#" + t.via_session_id : "—") + '</span></td>' +
+          '<td><span class="hb">' + fmtTime(t.last_check) + '</span></td>' +
+          '<td>' + (t.error ? '<div class="errtext">' + esc(t.error) + '</div>' : '<span class="monox">—</span>') + '</td>' +
+          '<td><button class="btn xs outline" data-act="teardown" data-id="' + t.id + '" ' + (alive ? "" : "disabled") + ' title="' + (alive ? "回收该隧道" : "仅存活隧道可回收") + '">' + ic("i-unplug") + ' 回收</button></td>' +
+        '</tr>';
+      });
+    }
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  function credsTabHtml(){
+    var all = taskFilteredCreds();
+    var hasTaskCred = all.some(function(c){ return typeof c.task_id === "number" && c.task_id > 0; });
+    var q = (state.credFilter || "").trim();
+    var visible = q ? all.filter(function(c){ return String(c.task_id || "").indexOf(q) >= 0; }) : all;
+
+    var h = "";
+    if (hasTaskCred){
+      h += '<div class="cred-filter">' +
+        '<input class="input sm" id="credFilterInput" style="width:224px;flex:none" placeholder="按任务 ID 过滤..." value="' + esc(state.credFilter) + '" inputmode="numeric" />' +
+        (q ? '<span style="color:var(--muted-fg)">' + visible.length + ' / ' + all.length + '</span>' : '') +
+        '</div>';
+    }
+    h += '<div class="tablewrap cardwrap"><table style="min-width:980px"><colgroup>' +
+      '<col style="width:70px"/><col style="width:110px"/><col style="width:170px"/><col style="width:140px"/><col/>' +
+      '<col style="width:240px"/><col style="width:80px"/><col style="width:140px"/>' +
+      '</colgroup><thead><tr>' +
+      '<th>ID</th><th>类型</th><th>用户名</th><th>域</th><th>密钥（脱敏）</th><th>来源</th><th>已验证</th><th>时间</th>' +
+      '</tr></thead><tbody>';
+    if (all.length === 0){
+      h += '<tr><td class="emptycell" colspan="8">暂无凭据</td></tr>';
+    } else if (visible.length === 0){
+      h += '<tr><td class="emptycell" colspan="8">该任务下暂无凭据</td></tr>';
+    } else {
+      visible.forEach(function(c){
+        h += '<tr>' +
+          '<td><span class="monox">#' + c.id + '</span></td>' +
+          '<td><span class="badge secondary mono">' + esc(c.cred_type) + '</span></td>' +
+          '<td><span class="cell-mono" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px" title="' + esc(c.username) + '">' + esc(c.username || "—") + '</span></td>' +
+          '<td><span class="cell-mono" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px" title="' + esc(c.domain || "") + '">' + esc(c.domain || "—") + '</span></td>' +
+          '<td><code class="secret">' + esc(c.secret_masked) + '</code></td>' +
+          '<td><span style="font-size:11.5px;color:var(--muted-fg)">' + esc(c.source || "—") + '</span></td>' +
+          '<td>' + (c.verified
+            ? '<span class="vf ok" role="img" aria-label="已验证" title="已验证">' + ic("i-checkcircle") + '</span>'
+            : '<span class="vf no" role="img" aria-label="未验证" title="未验证">' + ic("i-minuscircle") + '</span>') + '</td>' +
+          '<td><span class="hb">' + fmtTime(c.created_at) + '</span></td>' +
+        '</tr>';
+      });
+    }
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  // ======================================================================
+  // 视图二：任务详情（待授权网段 + 测试范围）
+  // ======================================================================
+  function renderTaskView(){
+    var el = document.getElementById("taskBody");
+    var h = "";
+    if (state.pendingScope.length > 0){
+      h += '<div class="tcard">' +
+        '<div class="tcard-h"><div class="tcard-t">' +
+          '<svg style="color:var(--amber)" aria-hidden="true"><use href="#i-network"/></svg> 待授权网段 ' +
+          '<span class="sub">（边界外探测到的网段，批准后放行，共 ' + state.pendingScope.length + ' 条）</span>' +
+        '</div></div>' +
+        '<div class="tcard-c">';
+      state.pendingScope.forEach(function(row){
+        var busy = !!state.decidingScope[row.id];
+        h += '<div class="prow">' +
+          '<span class="pkind">' + esc(row.kind || "网段") + '</span>' +
+          '<span class="pval" title="' + esc(row.value) + '">' + esc(row.value) + '</span>' +
+          '<span class="pmeta">命中 ' + row.hits + ' 次</span>' +
+          '<span class="pmeta">最近 ' + new Date(row.last_seen).toLocaleString("zh-CN") + '</span>' +
+          '<button class="btn sm outline" data-act="scope-approve" data-id="' + row.id + '" ' + (busy ? "disabled" : "") + '>' +
+            (busy ? ic("i-loader", "spin") + " 处理中…" : "批准扩 scope") + '</button>' +
+          '<button class="btn sm ghost" data-act="scope-dismiss" data-id="' + row.id + '" ' + (busy ? "disabled" : "") + '>忽略</button>' +
+        '</div>';
+      });
+      h += '</div></div>';
+    } else {
+      h += '<div class="note-dash">待授权网段为空：ymh 的 overview-tab 在 <span class="kbd">pendingScope.length === 0</span> 时不渲染该卡片（此处虚线框仅为示意说明，真实页面不会出现）。可切回上方「内网作战」继续浏览。</div>';
+    }
+
+    h += '<div class="tcard">' +
+      '<div class="tcard-h"><div class="tcard-t">' +
+        '<svg style="color:var(--emerald)" aria-hidden="true"><use href="#i-shield-check"/></svg> 测试范围 ' +
+        '<span class="sub">（覆盖度分母 + 授权边界，共 ' + state.scopeList.length + ' 条）</span>' +
+      '</div></div>' +
+      '<div class="tcard-c">';
+    state.scopeList.forEach(function(s){
+      h += '<div class="scoperow">' +
+        '<span class="pkind">' + (s.value.indexOf("/") >= 0 ? "网段" : "主机") + '</span>' +
+        '<span class="sv">' + esc(s.value) + '</span>' +
+        '<span class="pmeta">' + esc(s.note) + '</span>' +
+      '</div>';
+    });
+    h += '</div></div>' +
+      '<div class="note-dash">流程说明（示意）：内网引擎在授权边界外反复探测到新网段时，会写入 pending_scope 并在此卡片提示；点击「批准扩 scope」→ 调用 <span class="kbd">POST /pending-scope/{id}/decide</span>（action=approve）→ 写入任务 scope，guard 后续放行；点击「忽略」→ action=dismiss，不再提示。</div>';
+    el.innerHTML = h;
+  }
+
+  // ======================================================================
+  // 顶部刷新
+  // ======================================================================
+  function refreshAll(){
+    if (state.loadingTopology) return;
+    state.loadingTopology = true;
+    state.loadingTunnels = true;
+    state.loadingSessions = true;
+    renderHeader();
+    renderTopology();
+    renderTabBody();
+    setTimeout(function(){
+      state.loadingTopology = false;
+      state.loadingTunnels = false;
+      state.loadingSessions = false;
+      state.tunnels.forEach(function(t){ if (t.state === "alive") t.last_check = new Date().toISOString(); });
+      renderAll();
+    }, 650);
+  }
+
+  // ======================================================================
+  // 会话行内操作：探活 / 工作台 / 移交内网 / 删除
+  // ======================================================================
+  function probeSession(id){
+    if (state.probingId) return;
+    var s = sessionById(id);
+    if (!s) return;
+    state.probingId = id;
+    renderTabBody();
+    setTimeout(function(){
+      state.probingId = null;
+      var cur = sessionById(id);
+      if (!cur){ renderTabBody(); return; }
+      if (cur.status === "alive"){
+        var ms = 120 + Math.floor(Math.random() * 220);
+        cur.last_beat = new Date().toISOString();
+        toast("success", "会话 #" + id + " 探活成功（" + ms + "ms）");
+      } else {
+        cur.status = "dead";
+        toast("error", "已失连，标记 dead：dial tcp " + cur.host_asset_id + ":80: connect: connection refused");
+      }
+      renderAll();
+    }, 700);
+  }
+
+  function deleteSessionFlow(id){
+    var s = sessionById(id);
+    if (!s) return;
+    openDialog({
+      title: "删除会话 #" + s.id + "？",
+      desc: "将断开并移除该 webshell 会话（" + s.kind + " · " + s.host_asset_id + "），目标上的马文件不会被清除。此操作不可撤销。",
+      okText: "确认删除",
+      busyText: "删除中…",
+      variant: "destructive",
+      onOk: function(){
+        state.sessions = state.sessions.filter(function(x){ return x.id !== id; });
+        if (wb.open && wb.sessionId === id) closeSheet();
+        toast("success", "会话 #" + id + " 已删除");
+        renderAll();
+      }
+    });
+  }
+
+  function handoffFlow(id){
+    var s = sessionById(id);
+    if (!s) return;
+    var host = s.host_asset_id;
+    openDialog({
+      title: "移交会话 #" + s.id + " 到内网任务？",
+      desc: "将创建一个新的内网探索任务，初始测试范围仅包含该会话的立足点主机（" + host + "），后续发现的相邻网段需在任务页批准后才会放行。",
+      okText: "确认移交",
+      busyText: "创建中…",
+      variant: "primary",
+      onOk: function(){
+        var newId = 22;
+        var exists = state.tasks.some(function(t){ return t.id === newId; });
+        if (!exists) state.tasks.push({ id: newId, name: "内网探索 · " + host });
+        toast("success", "已创建内网任务 #" + newId + "（示意：真实应用会 router.push('/function/tasks/detail?id=" + newId + "')）");
+        renderAll();
+      }
+    });
+  }
+
+  function teardownTunnelFlow(id){
+    var t = null;
+    state.tunnels.forEach(function(x){ if (x.id === id) t = x; });
+    if (!t || t.state !== "alive") return;
+    openDialog({
+      title: "回收隧道 #" + id + "？",
+      desc: "将立即停止并清理该隧道进程（" + t.kind + " · " + t.listen_host + ":" + t.listen_port + " → " + t.target_host + ":" + t.target_port + "），经该隧道转发的连接会中断。",
+      okText: "确认回收",
+      busyText: "回收中…",
+      variant: "primary",
+      onOk: function(){
+        t.state = "stopped";
+        t.error = "";
+        t.last_check = new Date().toISOString();
+        toast("success", "隧道 #" + id + " 已回收");
+        renderAll();
+      }
+    });
+  }
+
+  // ======================================================================
+  // 通用对话框
+  // ======================================================================
+  var dlgState = { open: false, busy: false, onOk: null };
+  var dlgMask = document.getElementById("dlgMask");
+  var dlgTitle = document.getElementById("dlgTitle");
+  var dlgDesc = document.getElementById("dlgDesc");
+  var dlgOk = document.getElementById("dlgOk");
+  var dlgCancel = document.getElementById("dlgCancel");
+
+  function openDialog(opt){
+    dlgState.open = true;
+    dlgState.busy = false;
+    dlgState.onOk = opt.onOk || null;
+    dlgTitle.textContent = opt.title || "";
+    dlgDesc.textContent = opt.desc || "";
+    dlgOk.textContent = opt.okText || "确认";
+    dlgOk.className = "btn sm " + (opt.variant === "destructive" ? "destructive" : "primary");
+    dlgOk.disabled = false;
+    dlgCancel.disabled = false;
+    dlgOk.dataset.okText = opt.okText || "确认";
+    dlgOk.dataset.busyText = opt.busyText || "处理中…";
+    dlgMask.classList.add("show");
+  }
+  function closeDialog(){
+    if (dlgState.busy) return;
+    dlgState.open = false;
+    dlgState.onOk = null;
+    dlgMask.classList.remove("show");
+  }
+  dlgCancel.addEventListener("click", closeDialog);
+  dlgMask.addEventListener("mousedown", function(e){ if (e.target === dlgMask) closeDialog(); });
+  dlgOk.addEventListener("click", function(){
+    if (!dlgState.onOk || dlgState.busy) return;
+    dlgState.busy = true;
+    dlgOk.disabled = true;
+    dlgCancel.disabled = true;
+    dlgOk.innerHTML = ic("i-loader", "spin") + " " + esc(dlgOk.dataset.busyText || "处理中…");
+    setTimeout(function(){
+      var fn = dlgState.onOk;
+      dlgState.busy = false;
+      dlgState.open = false;
+      dlgState.onOk = null;
+      dlgMask.classList.remove("show");
+      dlgOk.disabled = false;
+      dlgCancel.disabled = false;
+      dlgOk.textContent = dlgOk.dataset.okText || "确认";
+      if (fn) fn();
+    }, 750);
+  });
+
+  // ======================================================================
+  // 工作台 Sheet
+  // ======================================================================
+  var wb = {
+    open: false,
+    sessionId: null,
+    tab: "terminal",
+    history: [],
+    running: false,
+    timeoutSec: 30,
+    path: "",
+    entries: null,
+    listing: false,
+    filePath: "",
+    fileContent: "",
+    fileMeta: null,
+    fileBusy: false,
+    writing: false
+  };
+  var sheetMask = document.getElementById("sheetMask");
+  var sheet = document.getElementById("sheet");
+
+  // ---- 模拟文件系统（示意数据） ----
+  var FS_DIRS = {
+    "/var/www/html": [
+      { name: "..", is_dir: true, size: 0 },
+      { name: "index.php", is_dir: false, size: 2134 },
+      { name: "config.php", is_dir: false, size: 812 },
+      { name: "uploads", is_dir: true, size: 0 },
+      { name: "assets", is_dir: true, size: 0 },
+      { name: "cache", is_dir: true, size: 0 },
+      { name: "backup.zip", is_dir: false, size: 1835008 }
+    ],
+    "/var/www/html/uploads": [
+      { name: "..", is_dir: true, size: 0 },
+      { name: "shell.php", is_dir: false, size: 402 },
+      { name: "2026-11.sql", is_dir: false, size: 742912 },
+      { name: "logo.png", is_dir: false, size: 12874 }
+    ],
+    "/var/www/html/assets": [
+      { name: "..", is_dir: true, size: 0 },
+      { name: "app.js", is_dir: false, size: 48210 },
+      { name: "style.css", is_dir: false, size: 9120 }
+    ],
+    "/var/www/html/cache": []
+  };
+  var FS_FILES = {
+    "/var/www/html/index.php": { content: "<?php\n// 站点入口（示意内容）\nrequire __DIR__ . '/config.php';\n\n$page = $_GET['page'] ?? 'home';\necho render_page($page);\n" },
+    "/var/www/html/config.php": { content: "<?php\n// 数据库配置（示意内容，凭据已脱敏）\n$DB_HOST = '10.10.1.20';\n$DB_USER = 'web_app';\n$DB_PASS = '********';\n$DB_NAME = 'portal';\n" },
+    "/var/www/html/uploads/shell.php": { content: "<?php\n// 立足点马体（示意内容）\n@eval($_POST['pass']);\n" },
+    "/var/www/html/uploads/2026-11.sql": { content: "-- 备份导出（示意内容）\nCREATE TABLE users (...);\nINSERT INTO users VALUES (...);\nINSERT INTO sessions VALUES (...);\n-- 内容过长已被后端截断（示意）\n", truncated: true, size: 742912 },
+    "/var/www/html/assets/app.js": { content: "// 前端脚本（示意内容）\nconsole.log('portal ready');\n" },
+    "/var/www/html/assets/style.css": { content: "/* 样式（示意内容） */\nbody { margin: 0; }\n" },
+    "/var/www/html/backup.zip": { binary: true, size: 1835008 },
+    "/var/www/html/uploads/logo.png": { binary: true, size: 12874 }
+  };
+
+  function normalizePath(p){
+    p = String(p || "").trim();
+    if (!p) return "";
+    var parts = p.split("/");
+    var out = [];
+    parts.forEach(function(seg){
+      if (seg === "" || seg === ".") return;
+      if (seg === ".."){ out.pop(); return; }
+      out.push(seg);
+    });
+    return "/" + out.join("/");
+  }
+  // 与 ymh session-workbench.tsx 的 joinPath 一致：按原路径分隔符拼接
+  function joinPath(base, name){
+    var sep = base.indexOf("\\") >= 0 ? "\\" : "/";
+    var trimmed = base.charAt(base.length - 1) === sep ? base.slice(0, -1) : base;
+    return trimmed + sep + name;
+  }
+
+  function simulateExec(cmd, timeoutSec){
+    var c = cmd.trim();
+    var low = c.toLowerCase();
+    var out = "";
+    var err = "";
+    var ms = 90 + Math.floor(Math.random() * 300);
+    var timedOut = false;
+    var execError = "";
+
+    if (low === "neterr"){
+      return delay(500).then(function(){
+        return { httpError: "network error: dial tcp 10.10.1.11:80: connect: connection timed out（示意注入的 HTTP 失败）" };
+      });
+    }
+    if (low === "fail" || low === "exit"){
+      return delay(420).then(function(){
+        return { stdout: "", stderr: "", ms: 420, execError: "会话已断开：EOF（示意注入的通道级错误）" };
+      });
+    }
+    if (low === "sleep" || low.indexOf("sleep ") === 0){
+      return delay(1300).then(function(){
+        return { stdout: "", stderr: "", ms: timeoutSec * 1000, timedOut: true };
+      });
+    }
+    if (low === "noop" || low === "true" || low === ":"){
+      return delay(120).then(function(){
+        return { stdout: "", stderr: "", ms: 64 };
+      });
+    }
+    if (low === "whoami") out = "www-data";
+    else if (low === "id") out = "uid=33(www-data) gid=33(www-data) groups=33(www-data)";
+    else if (low === "pwd") out = "/var/www/html";
+    else if (low === "hostname") out = "web01";
+    else if (low === "ls" || low === "ls -la" || low === "dir"){
+      out = "total 24\n-rw-r--r-- 1 www-data www-data  812 Dec 16 09:12 config.php\ndrwxr-xr-x 3 www-data www-data 4096 Dec 15 22:41 uploads\n-rw-r--r-- 1 www-data www-data 2134 Dec 10 11:02 index.php\ndrwxr-xr-x 2 www-data www-data 4096 Dec 01 08:30 assets";
+    }
+    else if (low === "ipconfig" || low === "ifconfig" || low === "ip addr" || low === "ip a" || low.indexOf("ipconfig") === 0 || low.indexOf("ifconfig") === 0){
+      out = "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536\n    inet 127.0.0.1/8 scope host lo\n2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500\n    inet 10.10.1.11/24 brd 10.10.1.255 scope global eth0";
+    }
+    else if (low.indexOf("uname") === 0) out = "Linux web01 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux";
+    else if (low.indexOf("cat /etc/passwd") === 0) out = "root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nmysql:x:112:117:MySQL Server:/nonexistent:/bin/false";
+    else if (low.indexOf("netstat") === 0 || low.indexOf("ss ") === 0){
+      out = "tcp        0      0 0.0.0.0:80              0.0.0.0:*               LISTEN\n0.0.0.0:22              0.0.0.0:*               LISTEN\ntcp6       0      0 :::80                   :::*                    LISTEN";
+    }
+    else if (low.indexOf("ping ") === 0){
+      var host = c.split(/\s+/)[1] || "10.10.1.20";
+      out = "PING " + host + " 56(84) bytes of data.\n64 bytes from " + host + ": icmp_seq=1 ttl=64 time=0.41 ms\n64 bytes from " + host + ": icmp_seq=2 ttl=64 time=0.38 ms\n--- " + host + " ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss";
+    }
+    else if (low.indexOf("echo ") === 0) out = c.slice(5);
+    else if (low.indexOf("cat ") === 0){
+      var p = normalizePath(c.slice(4).trim());
+      if (FS_FILES[p] && FS_FILES[p].content) out = FS_FILES[p].content;
+      else { err = "cat: " + c.slice(4).trim() + ": No such file or directory"; ms = 140; }
+    }
+    else {
+      out = "[示意] 已通过 webshell 通道执行：" + c + "\n（静态示意页模拟输出，未发送真实请求）";
+    }
+    return delay(Math.min(ms, 600) + 180).then(function(){
+      return { stdout: out, stderr: err, ms: ms, timedOut: timedOut };
+    });
+  }
+
+  function openWorkbench(id){
+    var s = sessionById(id);
+    if (!s) return;
+    if (gen.open) closeGenSheet();
+    wb.open = true;
+    wb.sessionId = id;
+    wb.tab = "terminal";
+    wb.history = [];
+    wb.running = false;
+    wb.timeoutSec = 30;
+    wb.path = "";
+    wb.entries = null;
+    wb.listing = false;
+    wb.filePath = "";
+    wb.fileContent = "";
+    wb.fileMeta = null;
+    wb.fileBusy = false;
+    wb.writing = false;
+
+    var b = '<div class="sheet-head">' +
+      '<div class="trow"><div class="t">会话工作台 #' + s.id + '</div>' +
+      '<button class="xbtn" id="shClose" title="关闭">' + ic("i-x") + '</button></div>' +
+      '<div class="sub">' + esc(s.url) + '</div>' +
+      '<div class="sheet-badges">' +
+        '<span class="badge secondary mono">' + esc(s.kind || "-") + '</span>' +
+        (s.lang ? '<span class="badge outline mono">' + esc(s.lang) + '</span>' : '') +
+        (s.platform ? '<span class="badge outline">' + esc(s.platform) + '</span>' : '') +
+        '<span class="badge outline mono">' + esc(s.host_asset_id) + '</span>' +
+        '<button class="sheet-del" id="shDelete">' + ic("i-trash") + ' 删除会话</button>' +
+      '</div></div>';
+
+    b += '<div class="sheet-tabs"><div class="tablist">' +
+      '<button class="tab on" data-wtab="terminal">命令终端</button>' +
+      '<button class="tab" data-wtab="files">文件管理</button>' +
+      '</div></div>' +
+      '<div class="sheet-body">' +
+        '<div class="panel" id="panel-terminal">' +
+          '<div class="term" id="shTerm"></div>' +
+          '<form class="term-form" id="shForm">' +
+            '<span class="ps1">$</span>' +
+            '<input class="input sm" id="shCmd" placeholder="whoami / ipconfig / ls ..." autocomplete="off" spellcheck="false" />' +
+            '<div class="select small" id="shTimeout" tabindex="0" title="超时">' +
+              '<span class="lbl" id="shTimeoutLabel">30s 超时</span>' +
+              '<span class="chev">' + ic("i-chevdown") + '</span>' +
+              '<div class="menu" id="shTimeoutMenu">' +
+                '<div class="mi" data-sec="10">10s 超时</div>' +
+                '<div class="mi on" data-sec="30">30s 超时</div>' +
+                '<div class="mi" data-sec="60">60s 超时</div>' +
+                '<div class="mi" data-sec="120">120s 超时</div>' +
+              '</div>' +
+            '</div>' +
+            '<button class="btn sm primary" id="shRun" type="submit" disabled>' + ic("i-play") + ' 执行</button>' +
+          '</form>' +
+        '</div>' +
+        '<div class="panel hidden" id="panel-files">' +
+          '<div class="fm">' +
+            '<div class="fm-top">' +
+              '<form class="fm-pathform" id="shPathForm">' +
+                '<input class="input sm" id="shPath" placeholder="路径，如 C:\\inetpub\\wwwroot 或 /var/www/html" autocomplete="off" spellcheck="false" />' +
+                '<button class="btn sm primary" id="shListBtn" type="submit" disabled>' + ic("i-refresh") + ' 列目录</button>' +
+              '</form>' +
+              '<div class="fm-list" id="shList"></div>' +
+            '</div>' +
+            '<div class="fm-bottom">' +
+              '<div class="fm-filebar">' +
+                '<input class="input sm" id="shFilePath" placeholder="文件路径（点上面文件自动填入，也可手输）" autocomplete="off" spellcheck="false" />' +
+                '<button class="btn sm outline" id="shReadBtn" disabled>读取</button>' +
+                '<button class="btn sm primary" id="shWriteBtn" disabled>写入</button>' +
+              '</div>' +
+              '<p class="fm-hints" id="shHints"></p>' +
+              '<textarea class="fm-editor" id="shEditor" placeholder="文件内容（读取后可编辑，点「写入」保存到目标）" spellcheck="false"></textarea>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    sheet.innerHTML = b;
+    sheet.classList.add("open");
+    sheetMask.classList.add("show");
+
+    // ---- 绑定：头部 ----
+    document.getElementById("shClose").addEventListener("click", closeSheet);
+    document.getElementById("shDelete").addEventListener("click", function(){
+      deleteSessionFlow(s.id);
+    });
+
+    // ---- 绑定：页签 ----
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-wtab]"), function(btn){
+      btn.addEventListener("click", function(){
+        wb.tab = btn.getAttribute("data-wtab");
+        Array.prototype.forEach.call(sheet.querySelectorAll("[data-wtab]"), function(x){
+          x.classList.toggle("on", x === btn);
+        });
+        document.getElementById("panel-terminal").classList.toggle("hidden", wb.tab !== "terminal");
+        document.getElementById("panel-files").classList.toggle("hidden", wb.tab !== "files");
+      });
+    });
+
+    // ---- 绑定：终端 ----
+    var termEl = document.getElementById("shTerm");
+    var formEl = document.getElementById("shForm");
+    var cmdEl = document.getElementById("shCmd");
+    var runBtn = document.getElementById("shRun");
+    var toSel = document.getElementById("shTimeout");
+    var toLbl = document.getElementById("shTimeoutLabel");
+
+    termEl.innerHTML = '<div class="termhint">输入命令开始执行（经当前 webshell 通道）。</div>';
+
+    function appendEntry(e){
+      var hint = termEl.querySelector(".termhint");
+      if (hint) hint.parentNode.removeChild(hint);
+      var div = document.createElement("div");
+      div.className = "term-entry";
+      var h = '<div class="cmd">$ ' + esc(e.cmd) + '</div>';
+      if (e.httpError){
+        h += '<pre class="err">请求失败：' + esc(e.httpError) + '</pre>';
+      } else {
+        if (e.execError) h += '<pre class="err">执行错误：' + esc(e.execError) + '</pre>';
+        if (e.stdout) h += '<pre class="out">' + esc(e.stdout) + '</pre>';
+        if (e.stderr) h += '<pre class="err">' + esc(e.stderr) + '</pre>';
+        if (!e.execError && !e.stdout && !e.stderr) h += '<div class="noneout">（无输出）</div>';
+        h += '<div class="meta' + (e.timedOut ? " warn" : "") + '">' +
+          (e.timedOut ? ("超时（>" + (e.ms || 0) + "ms，可能被截断）") : ((e.ms || 0) + "ms")) + '</div>';
+      }
+      div.innerHTML = h;
+      termEl.appendChild(div);
+      termEl.scrollTop = termEl.scrollHeight;
+    }
+    function syncRunBtn(){
+      runBtn.disabled = wb.running || !cmdEl.value.trim();
+      cmdEl.disabled = wb.running;
+      runBtn.innerHTML = (wb.running ? ic("i-loader", "spin") : ic("i-play")) + " 执行";
+    }
+    cmdEl.addEventListener("input", syncRunBtn);
+    syncRunBtn();
+
+    toSel.addEventListener("click", function(e){ e.stopPropagation(); toSel.classList.toggle("open"); });
+    Array.prototype.forEach.call(toSel.querySelectorAll(".mi"), function(mi){
+      mi.addEventListener("click", function(e){
+        e.stopPropagation();
+        wb.timeoutSec = Number(mi.getAttribute("data-sec"));
+        toLbl.textContent = wb.timeoutSec + "s 超时";
+        Array.prototype.forEach.call(toSel.querySelectorAll(".mi"), function(x){ x.classList.toggle("on", x === mi); });
+        toSel.classList.remove("open");
+      });
+    });
+
+    formEl.addEventListener("submit", function(e){
+      e.preventDefault();
+      var command = cmdEl.value.trim();
+      if (!command || wb.running) return;
+      wb.running = true;
+      cmdEl.value = "";
+      syncRunBtn();
+      simulateExec(command, wb.timeoutSec).then(function(r){
+        if (!wb.open || wb.sessionId !== s.id) return;
+        var entry = { cmd: command };
+        if (r.httpError) entry.httpError = r.httpError;
+        else {
+          entry.stdout = r.stdout;
+          entry.stderr = r.stderr;
+          entry.ms = r.ms;
+          entry.timedOut = r.timedOut;
+          entry.execError = r.execError;
+        }
+        appendEntry(entry);
+      }).then(function(){
+        if (!wb.open || wb.sessionId !== s.id) return;
+        wb.running = false;
+        syncRunBtn();
+        cmdEl.focus();
+      });
+    });
+
+    // ---- 绑定：文件管理 ----
+    var pathEl = document.getElementById("shPath");
+    var pathForm = document.getElementById("shPathForm");
+    var listBtn = document.getElementById("shListBtn");
+    var listEl = document.getElementById("shList");
+    var fpEl = document.getElementById("shFilePath");
+    var readBtn = document.getElementById("shReadBtn");
+    var writeBtn = document.getElementById("shWriteBtn");
+    var hintsEl = document.getElementById("shHints");
+    var editorEl = document.getElementById("shEditor");
+
+    function renderList(){
+      if (wb.entries === null){
+        listEl.innerHTML = '<div class="fm-empty">输入路径后点「列目录」。</div>';
+        return;
+      }
+      if (wb.entries.length === 0){
+        listEl.innerHTML = '<div class="fm-empty">空目录</div>';
+        return;
+      }
+      var h = '<table><thead><tr><th>名称</th><th style="width:90px;text-align:right">大小</th></tr></thead><tbody>';
+      wb.entries.forEach(function(en){
+        h += '<tr data-name="' + esc(en.name) + '" data-dir="' + (en.is_dir ? "1" : "0") + '">' +
+          '<td><span class="fm-rowname">' + ic(en.is_dir ? "i-folder" : "i-file", en.is_dir ? "dir" : "file") +
+          '<span class="trunc" title="' + esc(en.name) + '">' + esc(en.name) + '</span></span></td>' +
+          '<td class="fm-rowsize">' + (en.is_dir ? "—" : fmtBytes(en.size)) + '</td></tr>';
+      });
+      h += '</tbody></table>';
+      listEl.innerHTML = h;
+      Array.prototype.forEach.call(listEl.querySelectorAll("tbody tr"), function(tr){
+        tr.addEventListener("click", function(){
+          var name = tr.getAttribute("data-name");
+          var isDir = tr.getAttribute("data-dir") === "1";
+          if (isDir) listDir(joinPath(wb.path, name));
+          else readFile(joinPath(wb.path, name));
+        });
+      });
+    }
+    function syncFileBtns(){
+      pathEl.disabled = wb.listing;
+      listBtn.disabled = wb.listing || !pathEl.value.trim();
+      listBtn.innerHTML = (wb.listing ? ic("i-loader", "spin") : ic("i-refresh")) + " 列目录";
+      fpEl.disabled = wb.fileBusy || wb.writing;
+      readBtn.disabled = wb.fileBusy || wb.writing || !fpEl.value.trim();
+      readBtn.innerHTML = (wb.fileBusy ? ic("i-loader", "spin") : "") + " 读取";
+      writeBtn.disabled = wb.writing || wb.fileBusy || !fpEl.value.trim();
+      writeBtn.innerHTML = (wb.writing ? ic("i-loader", "spin") : "") + " 写入";
+    }
+    function syncHints(){
+      var h = "";
+      if (wb.fileMeta && wb.fileMeta.binary) h += "二进制文件：无法按文本展示时编辑器为空；直接写入会覆盖原文件，谨慎操作。";
+      if (wb.fileMeta && wb.fileMeta.truncated){
+        if (h) h += "<br/>";
+        h += "内容过长已被后端截断，写入前请确认完整性。";
+      }
+      hintsEl.innerHTML = h;
+    }
+    function listDir(p){
+      var target = String(p || "").trim();
+      if (!target || wb.listing) return;
+      wb.listing = true;
+      syncFileBtns();
+      setTimeout(function(){
+        if (!wb.open || wb.sessionId !== s.id) return;
+        wb.listing = false;
+        var norm = normalizePath(target);
+        if (!Object.prototype.hasOwnProperty.call(FS_DIRS, norm)){
+          syncFileBtns();
+          toast("error", "列目录失败：目录不存在或无权访问（示意：" + target + "）");
+          return;
+        }
+        wb.path = target;
+        pathEl.value = target;
+        wb.entries = FS_DIRS[norm].map(function(x){ return { name: x.name, is_dir: x.is_dir, size: x.size }; });
+        renderList();
+        syncFileBtns();
+      }, 380);
+    }
+    function readFile(p){
+      if (wb.fileBusy) return;
+      var target = String(p || "").trim();
+      if (!target) return;
+      wb.fileBusy = true;
+      syncFileBtns();
+      setTimeout(function(){
+        if (!wb.open || wb.sessionId !== s.id) return;
+        wb.fileBusy = false;
+        var norm = normalizePath(target);
+        var f = FS_FILES[norm];
+        if (!f){
+          syncFileBtns();
+          toast("error", "读取失败：文件不存在（示意：" + target + "）");
+          return;
+        }
+        wb.filePath = target;
+        fpEl.value = target;
+        if (f.binary){
+          wb.fileMeta = { truncated: false, binary: true };
+          wb.fileContent = "";
+          editorEl.value = "";
+        } else if (f.truncated){
+          wb.fileMeta = { truncated: true, binary: false };
+          wb.fileContent = f.content || "";
+          editorEl.value = wb.fileContent;
+        } else {
+          wb.fileMeta = { truncated: false, binary: false };
+          wb.fileContent = f.content || "";
+          editorEl.value = wb.fileContent;
+        }
+        syncHints();
+        syncFileBtns();
+      }, 360);
+    }
+    function writeFile(){
+      var target = fpEl.value.trim();
+      if (!target || wb.writing || wb.fileBusy) return;
+      wb.writing = true;
+      syncFileBtns();
+      setTimeout(function(){
+        if (!wb.open || wb.sessionId !== s.id) return;
+        wb.writing = false;
+        wb.fileContent = editorEl.value;
+        var norm = normalizePath(target);
+        var bytes = new TextEncoder().encode(wb.fileContent).length;
+        FS_FILES[norm] = { content: wb.fileContent, size: bytes };
+        if (wb.fileMeta) wb.fileMeta = { truncated: false, binary: false };
+        syncHints();
+        syncFileBtns();
+        toast("success", "已写入 " + bytes + " 字节 → " + target);
+      }, 520);
+    }
+
+    pathEl.addEventListener("input", syncFileBtns);
+    fpEl.addEventListener("input", syncFileBtns);
+    pathForm.addEventListener("submit", function(e){
+      e.preventDefault();
+      listDir(pathEl.value);
+    });
+    readBtn.addEventListener("click", function(){ readFile(fpEl.value.trim()); });
+    writeBtn.addEventListener("click", writeFile);
+    renderList();
+    syncHints();
+    syncFileBtns();
+    setTimeout(function(){ if (wb.open) cmdEl.focus(); }, 240);
+  }
+
+  function closeSheet(){
+    wb.open = false;
+    wb.sessionId = null;
+    sheet.classList.remove("open");
+    sheetMask.classList.remove("show");
+    setTimeout(function(){ if (!wb.open) sheet.innerHTML = ""; }, 240);
+  }
+  sheetMask.addEventListener("click", closeSheet);
+
+  // ======================================================================
+  // 生成 Webshell / 连接会话（哥斯拉替换版参数表单）
+  // 对应 ARTEX-Pro 现有能力：
+  //   GET  /api/security/godzilla/health | options
+  //   POST /api/security/godzilla/generate、GET /api/security/godzilla/artifacts/{id}?taskId=
+  //   POST /api/security/godzilla/sessions（必须 assetId，URL 由后端 gzAssetTargetURL 解析）
+  //   GET  /api/security/godzilla/records?taskId=、POST /api/security/godzilla/records/{id}/connect?taskId=
+  // ======================================================================
+  var GZ_PAYLOADS = ["PHP_XOR_BASE64", "PHP_EVAL", "PHP_AES_BASE64", "JAVA_AES_BASE64", "JAVA_AES_RAW", "JAVA_EVAL", "CSHARP_AES_BASE64", "CSHARP_AES_RAW"];
+  var GZ_CRYPTIONS = ["PHP_XOR_BASE64", "PHP_EVAL", "PHP_AES_BASE64", "JAVA_AES_BASE64", "JAVA_AES_RAW", "CSHARP_AES_BASE64", "CSHARP_AES_RAW", "NO_CRYPTION"];
+  var GZ_PROXIES = ["NO_PROXY", "HTTP", "SOCKS5"];
+  var GZ_C2_PROFILES = ["", "default", "json_base64"];
+  // 任务范围内资产（示意）：1099 为范围外资产，用于演示 400「资产不在任务授权范围内」
+  var GZ_ASSETS = [
+    { id: 1001, ip: "10.10.1.11", tag: "WEB-01", url: "http://10.10.1.11/uploads/shell.php", ok: true },
+    { id: 1002, ip: "10.10.1.20", tag: "DB-02", url: "http://10.10.1.20/upload/enc_gate.php", ok: true },
+    { id: 1003, ip: "10.10.2.31", tag: "APP-03", url: "https://10.10.2.31/app/exp.jsp", ok: true },
+    { id: 1004, ip: "10.10.1.5", tag: "DC01", url: "http://10.10.1.5/owa/auth_aa.aspx", ok: true },
+    { id: 1099, ip: "10.10.9.30", tag: "范围外（演示越界 400）", url: "http://10.10.9.30/shell.php", ok: false }
+  ];
+  var gen = {
+    open: false,
+    tab: "generate",          // generate | connect
+    taskId: "",               // 空则取当前任务筛选；"全部任务"时默认 21（示意）
+    // 生成（POST /api/security/godzilla/generate）
+    payload: "PHP_XOR_BASE64",
+    cryption: "PHP_XOR_BASE64",
+    pass: "cmd",
+    secretKey: "",
+    suffix: ".php",
+    c2Name: "",
+    generating: false,
+    genError: "",
+    result: null,             // { taskId, artifactId, filename, bytes, format, payload, cryption, downloadUrl }
+    // 连接（POST /api/security/godzilla/sessions）
+    assetId: "",
+    connPayload: "PHP_XOR_BASE64",
+    connCryption: "PHP_XOR_BASE64",
+    connPass: "cmd",
+    connSecret: "cmd",
+    connSuffix: "",
+    connEncoding: "UTF-8",
+    connTimeout: 0,
+    readTimeout: 0,
+    proxyType: "NO_PROXY",
+    connecting: false,
+    connError: "",
+    connResult: null,         // { sessionId, sessionKey, recordId, taskId, assetId, assetIp, targetUrl, payload, cryption }
+    // 从连接记录重连（POST /api/security/godzilla/records/{id}/connect?taskId=）
+    mode: "new",              // new | record
+    recordId: "",
+    records: [
+      { id: 12, taskId: 21, assetId: 1001, url: "http://10.10.1.11/uploads/shell.php", payload: "PHP_XOR_BASE64", cryption: "PHP_XOR_BASE64", remark: "WEB-01 立足点", updatedAt: "2026-12-16T17:52:10+08:00" },
+      { id: 11, taskId: 21, assetId: 1003, url: "https://10.10.2.31/app/exp.jsp", payload: "JAVA_AES_BASE64", cryption: "JAVA_AES_BASE64", remark: "", updatedAt: "2026-12-16T16:20:44+08:00" }
+    ]
+  };
+  var genMask = document.getElementById("genMask");
+  var genSheet = document.getElementById("genSheet");
+
+  function randBytes(n){
+    var a = new Uint8Array(n);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+    else for (var i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256);
+    return a;
+  }
+  function b64(bytes){
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s);
+  }
+  function randHex(n){
+    return Array.prototype.map.call(randBytes(n), function(b){ return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+
+  function copyText(text, okMsg){
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (ok) toast("success", okMsg);
+      else toast("error", "复制失败，请手动选择文本复制");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast("success", okMsg); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  function downloadText(filename, text){
+    var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+    toast("success", "已下载 " + filename + "（示意页本地生成，未上传到任何目标）");
+  }
+
+  function effectiveGenTask(){
+    if (gen.taskId) return Number(gen.taskId);
+    return state.taskId === "all" ? 21 : Number(state.taskId);
+  }
+  function gzTaskExists(taskId){
+    return state.tasks.some(function(t){ return t.id === Number(taskId); });
+  }
+  function genTaskOptionsHtml(){
+    var cur = effectiveGenTask();
+    var out = "";
+    state.tasks.forEach(function(t){
+      out += '<option value="' + t.id + '"' + (t.id === cur ? " selected" : "") + '>' + esc(taskLabel(t)) + '（#' + t.id + '）</option>';
+    });
+    return out;
+  }
+  function payloadOptionsHtml(cur){
+    var out = "";
+    GZ_PAYLOADS.forEach(function(p){
+      out += '<option value="' + esc(p) + '"' + (p === cur ? " selected" : "") + '>' + esc(p) + '</option>';
+    });
+    return out;
+  }
+  function cryptionOptionsHtml(cur){
+    var out = "";
+    GZ_CRYPTIONS.forEach(function(p){
+      out += '<option value="' + esc(p) + '"' + (p === cur ? " selected" : "") + '>' + esc(p) + '</option>';
+    });
+    return out;
+  }
+  function c2OptionsHtml(cur){
+    var out = "";
+    GZ_C2_PROFILES.forEach(function(p){
+      out += '<option value="' + esc(p) + '"' + (p === cur ? " selected" : "") + '>' + (p ? esc(p) : "（不使用）") + '</option>';
+    });
+    return out;
+  }
+  function proxyOptionsHtml(cur){
+    var out = "";
+    GZ_PROXIES.forEach(function(p){
+      out += '<option value="' + esc(p) + '"' + (p === cur ? " selected" : "") + '>' + esc(p) + '</option>';
+    });
+    return out;
+  }
+  function assetOptionsHtml(cur){
+    var out = '<option value=""' + (!cur ? " selected" : "") + '>请选择资产（assetId，必填）</option>';
+    GZ_ASSETS.forEach(function(a){
+      out += '<option value="' + a.id + '"' + (String(a.id) === String(cur) ? " selected" : "") + '>' +
+        esc(a.ip + " · " + a.tag + " · 资产 #" + a.id) + '</option>';
+    });
+    return out;
+  }
+  function recordOptionsHtml(){
+    var taskId = effectiveGenTask();
+    var rows = gen.records.filter(function(r){ return r.taskId === taskId; });
+    if (rows.length === 0) return '<option value="">该任务暂无连接记录</option>';
+    var cur = gen.recordId || String(rows[0].id);
+    var out = "";
+    rows.forEach(function(r){
+      out += '<option value="' + r.id + '"' + (String(r.id) === String(cur) ? " selected" : "") + '>' +
+        esc("#" + r.id + " · " + r.url + " · " + r.payload + " · " + (r.remark || "无备注")) + '</option>';
+    });
+    return out;
+  }
+
+  // 模拟 POST /api/security/godzilla/generate（taskId / payload / cryption / pass / secretKey 必填）
+  function simulateGzGenerate(){
+    return delay(650).then(function(){
+      var taskId = effectiveGenTask();
+      if (!taskId || !gzTaskExists(taskId)) return { error: "无权访问该任务" };
+      if (!gen.payload || !gen.cryption) return { error: "payload 与 cryption 必填" };
+      if (!(gen.pass || "").trim() || !(gen.secretKey || "").trim()) return { error: "pass 与 secretKey 必填" };
+      var isJava = gen.payload.indexOf("JAVA") === 0;
+      var isSharp = gen.payload.indexOf("CSHARP") === 0;
+      var ext = (gen.suffix || "").trim() || (isJava ? ".jsp" : (isSharp ? ".aspx" : ".php"));
+      if (ext.charAt(0) !== ".") ext = "." + ext;
+      var id = randHex(8);
+      return {
+        error: "",
+        result: {
+          taskId: taskId,
+          payload: gen.payload,
+          cryption: gen.cryption,
+          format: isJava ? "jsp" : (isSharp ? "aspx" : "php"),
+          filename: "shell_" + randHex(3) + ext,
+          suffix: ext,
+          bytes: 2600 + Math.floor(Math.random() * 9000),
+          artifactId: id,
+          downloadUrl: "/api/security/godzilla/artifacts/" + id + "?taskId=" + taskId
+        }
+      };
+    });
+  }
+
+  // 模拟 POST /api/security/godzilla/sessions（必须 assetId，URL 由后端解析）
+  function simulateGzConnect(){
+    return delay(700).then(function(){
+      var taskId = effectiveGenTask();
+      if (!taskId || !gzTaskExists(taskId)) return { error: "无权访问该任务" };
+      if (!gen.assetId) return { error: "缺少 assetId" };
+      var asset = null;
+      GZ_ASSETS.forEach(function(a){ if (String(a.id) === String(gen.assetId)) asset = a; });
+      if (!asset || !asset.ok) return { error: "资产不在任务授权范围内" };
+      if (!gen.connPayload || !gen.connCryption ||
+          !(gen.connPass || "").trim() || !(gen.connSecret || "").trim()){
+        return { error: "payload、cryption、pass、secretKey 必填" };
+      }
+      var maxId = 0;
+      state.sessions.forEach(function(s){ if (s.id > maxId) maxId = s.id; });
+      var newId = maxId + 1;
+      var sid = "gz-" + randHex(8);
+      var targetUrl = asset.url;
+      state.sessions.push({
+        id: newId, kind: gen.connPayload, lang: gen.connCryption,
+        platform: "哥斯拉会话 · " + asset.tag,
+        url: targetUrl, host_asset_id: asset.ip, status: "alive",
+        last_beat: new Date().toISOString(), created_by_task: taskId
+      });
+      // upsert godzilla_records：唯一键 task_id+url+pass+payload+cryption，冲突只刷新 updated_at 并保留 remark
+      var rec = null;
+      gen.records.forEach(function(r){
+        if (r.taskId === taskId && r.url === targetUrl && r.payload === gen.connPayload && r.cryption === gen.connCryption) rec = r;
+      });
+      var recId;
+      if (rec){
+        rec.assetId = asset.id;
+        rec.updatedAt = new Date().toISOString();
+        recId = rec.id;
+      } else {
+        var maxRec = 0;
+        gen.records.forEach(function(r){ if (r.id > maxRec) maxRec = r.id; });
+        recId = maxRec + 1;
+        gen.records.unshift({
+          id: recId, taskId: taskId, assetId: asset.id, url: targetUrl,
+          payload: gen.connPayload, cryption: gen.connCryption, remark: "",
+          updatedAt: new Date().toISOString()
+        });
+      }
+      state.tab = "sessions";
+      return {
+        error: "",
+        result: {
+          sessionId: sid, sessionKey: newId, recordId: recId, taskId: taskId,
+          assetId: asset.id, assetIp: asset.ip, targetUrl: targetUrl,
+          payload: gen.connPayload, cryption: gen.connCryption
+        }
+      };
+    });
+  }
+
+  // 模拟 POST /api/security/godzilla/records/{id}/connect?taskId=（服务端取存储凭据直连）
+  function simulateGzRecordConnect(taskId, recordId){
+    return delay(650).then(function(){
+      if (!taskId || !gzTaskExists(taskId)) return { error: "无权访问该任务" };
+      if (!recordId) return { error: "连接记录不存在" };
+      var rec = null;
+      gen.records.forEach(function(r){
+        if (String(r.id) === String(recordId) && r.taskId === taskId) rec = r;
+      });
+      if (!rec) return { error: "连接记录不存在" };
+      var asset = null;
+      GZ_ASSETS.forEach(function(a){ if (a.id === rec.assetId) asset = a; });
+      var maxId = 0;
+      state.sessions.forEach(function(s){ if (s.id > maxId) maxId = s.id; });
+      var newId = maxId + 1;
+      state.sessions.push({
+        id: newId, kind: rec.payload, lang: rec.cryption,
+        platform: "哥斯拉会话 · 重连",
+        url: rec.url, host_asset_id: asset ? asset.ip : "—", status: "alive",
+        last_beat: new Date().toISOString(), created_by_task: taskId
+      });
+      rec.updatedAt = new Date().toISOString();
+      state.tab = "sessions";
+      return {
+        error: "",
+        result: {
+          sessionId: "gz-" + randHex(8), sessionKey: newId, recordId: rec.id, taskId: taskId,
+          assetId: rec.assetId, assetIp: asset ? asset.ip : "—", targetUrl: rec.url,
+          payload: rec.payload, cryption: rec.cryption
+        }
+      };
+    });
+  }
+
+  function kvRow(k, v, cls){
+    return '<div class="row"><span class="k">' + esc(k) + '</span><span class="v' + (cls ? " " + cls : "") + '">' + esc(v) + '</span></div>';
+  }
+
+  function genSheetHtml(){
+    var tabs = '<div class="sheet-tabs"><div class="tablist">' +
+      '<button class="tab' + (gen.tab === "generate" ? " on" : "") + '" data-gtab="generate">生成马体</button>' +
+      '<button class="tab' + (gen.tab === "connect" ? " on" : "") + '" data-gtab="connect">连接会话</button>' +
+      '</div></div>';
+    var head = '<div class="sheet-head">' +
+      '<div class="trow"><div class="t">生成 Webshell / 连接会话</div><button class="xbtn" id="genClose" title="关闭">' + ic("i-x") + '</button></div>' +
+      '<div class="sub">复用 ARTEX-Pro 现成哥斯拉能力：生成走 POST /api/security/godzilla/generate；连接走 POST /api/security/godzilla/sessions（必须选任务范围内资产，URL 由后端解析；成功后自动 upsert godzilla_records）</div>' +
+      '</div>';
+
+    var taskField = '<div class="gfield"><label class="glabel">任务 <small>taskId，必填；/api/security/godzilla/* 统一做任务归属校验</small></label>' +
+      '<select class="input sm" id="genTask">' + genTaskOptionsHtml() + '</select></div>';
+
+    var body = "";
+    if (gen.tab === "generate"){
+      var r = gen.result;
+      body += '<div class="gform">' +
+        taskField +
+        '<div class="grow2">' +
+          '<div class="gfield"><label class="glabel">payload <small>枚举来自 GET .../godzilla/options</small></label>' +
+            '<select class="input sm" id="genPayload">' + payloadOptionsHtml(gen.payload) + '</select></div>' +
+          '<div class="gfield"><label class="glabel">cryption <small>payload 与 cryption 必填</small></label>' +
+            '<select class="input sm" id="genCryption">' + cryptionOptionsHtml(gen.cryption) + '</select></div>' +
+        '</div>' +
+        '<div class="grow2">' +
+          '<div class="gfield"><label class="glabel">pass <small>连接密码，必填</small></label>' +
+            '<input class="input sm" id="genPass" value="' + esc(gen.pass) + '" autocomplete="off" /></div>' +
+          '<div class="gfield"><label class="glabel">secretKey <small>加密密钥，必填；仅随请求提交后端</small></label>' +
+            '<input class="input sm" id="genSecret" value="' + esc(gen.secretKey) + '" autocomplete="off" spellcheck="false" /></div>' +
+        '</div>' +
+        '<div class="grow2">' +
+          '<div class="gfield"><label class="glabel">suffix <small>可选，留空按 payload 推导</small></label>' +
+            '<input class="input sm" id="genSuffix" value="' + esc(gen.suffix) + '" placeholder=".php / .jsp / .aspx" autocomplete="off" /></div>' +
+          '<div class="gfield"><label class="glabel">C2Profile <small>可选，枚举来自 options</small></label>' +
+            '<select class="input sm" id="genC2">' + c2OptionsHtml(gen.c2Name) + '</select></div>' +
+        '</div>' +
+        '<div class="gerr">' + esc(gen.genError) + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button class="btn sm primary" id="genDo" ' + (gen.generating ? "disabled" : "") + '>' +
+            ic(gen.generating ? "i-loader" : "i-sparkles", gen.generating ? "spin" : "") + (gen.generating ? " 生成中…" : " 生成马体") + '</button>' +
+          '<button class="btn sm outline" id="genRand">' + ic("i-refresh") + ' 随机填充 pass / secretKey</button>' +
+        '</div>' +
+        '<div class="gnotice">生成前先调 <span class="kbd">GET /api/security/godzilla/health</span> 探活，参数枚举取自 <span class="kbd">GET /api/security/godzilla/options</span>（响应 <span class="kbd">cryptions</span> 为 <span class="kbd">Record&lt;payload, string[]&gt;</span> 分组，切换 payload 时 cryption 候选项应随之联动）；产物由后端落盘（≤2MB）并返回 <span class="kbd">artifactId</span> / <span class="kbd">downloadUrl</span>，前端不再拼 PHP/JSP 模板。<br/>示意：清空 pass 或 secretKey 可查看 400 必填校验；任务下拉为演示任务。</div>' +
+      '</div>';
+      if (r){
+        body += '<div class="gresult">' +
+          '<div class="gh">' + ic("i-shield-check") + ' 生成结果 ' +
+            '<span class="badge secondary mono">' + esc(r.payload) + '</span>' +
+            '<span class="badge outline mono">' + esc(r.cryption) + '</span>' +
+            '<span class="badge outline mono">' + esc(r.filename) + '</span></div>' +
+          '<div class="gkv">' +
+            kvRow("taskId", "#" + r.taskId) +
+            kvRow("artifactId", r.artifactId) +
+            kvRow("文件名", r.filename) +
+            kvRow("大小", fmtBytes(r.bytes)) +
+            kvRow("format", r.format) +
+            kvRow("downloadUrl", r.downloadUrl) +
+          '</div>' +
+          '<div class="gtools">' +
+            '<button class="btn xs outline" id="genDownload">' + ic("i-file") + ' 下载产物</button>' +
+            '<button class="btn xs outline" id="genCopyArtifact">复制 artifactId</button>' +
+            '<button class="btn xs primary" id="genGoConnect">' + ic("i-handoff") + ' 用该参数去连接</button>' +
+          '</div>' +
+        '</div>';
+      } else {
+        body += '<div class="gfade">选择任务、payload 与 cryption，填写 pass / secretKey 后点「生成马体」；结果卡展示 artifactId、文件名、大小与 downloadUrl。</div>';
+      }
+    } else {
+      var c = gen.connResult;
+      body += '<div class="gform">' +
+        taskField +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn xs ' + (gen.mode === "new" ? "primary" : "outline") + '" data-gzmode="new">' + ic("i-plug") + ' 新建连接</button>' +
+          '<button class="btn xs ' + (gen.mode === "record" ? "primary" : "outline") + '" data-gzmode="record">' + ic("i-radio") + ' 从连接记录重连</button>' +
+        '</div>';
+      if (gen.mode === "new"){
+        body += '<div class="gfield"><label class="glabel">目标资产 <small>assetId，必填；资产须在任务授权范围内，URL 由后端 gzAssetTargetURL 解析，前端不传 URL</small></label>' +
+            '<select class="input sm" id="genAsset">' + assetOptionsHtml(gen.assetId) + '</select></div>' +
+          '<div class="grow2">' +
+            '<div class="gfield"><label class="glabel">payload <small>必填</small></label>' +
+              '<select class="input sm" id="connPayload">' + payloadOptionsHtml(gen.connPayload) + '</select></div>' +
+            '<div class="gfield"><label class="glabel">cryption <small>必填</small></label>' +
+              '<select class="input sm" id="connCryption">' + cryptionOptionsHtml(gen.connCryption) + '</select></div>' +
+          '</div>' +
+          '<div class="grow2">' +
+            '<div class="gfield"><label class="glabel">pass <small>必填</small></label>' +
+              '<input class="input sm" id="connPass" value="' + esc(gen.connPass) + '" autocomplete="off" /></div>' +
+            '<div class="gfield"><label class="glabel">secretKey <small>必填</small></label>' +
+              '<input class="input sm" id="connSecret" value="' + esc(gen.connSecret) + '" autocomplete="off" spellcheck="false" /></div>' +
+          '</div>' +
+          '<div class="grow2">' +
+            '<div class="gfield"><label class="glabel">encoding <small>默认 UTF-8</small></label>' +
+              '<input class="input sm" id="connEncoding" value="' + esc(gen.connEncoding) + '" autocomplete="off" /></div>' +
+            '<div class="gfield"><label class="glabel">suffix <small>可选</small></label>' +
+              '<input class="input sm" id="connSuffix" value="' + esc(gen.connSuffix) + '" placeholder="如 .php" autocomplete="off" /></div>' +
+          '</div>' +
+          '<div class="grow2">' +
+            '<div class="gfield"><label class="glabel">connTimeout / readTimeout <small>0 为默认（示意：gzWorkerTimeout 60s）</small></label>' +
+              '<div style="display:flex;gap:8px"><input class="input sm" id="connTimeout" type="number" min="0" value="' + esc(String(gen.connTimeout)) + '" /><input class="input sm" id="readTimeout" type="number" min="0" value="' + esc(String(gen.readTimeout)) + '" /></div></div>' +
+            '<div class="gfield"><label class="glabel">proxyType <small>默认 NO_PROXY</small></label>' +
+              '<select class="input sm" id="connProxy">' + proxyOptionsHtml(gen.proxyType) + '</select></div>' +
+          '</div>' +
+          '<div class="gerr">' + esc(gen.connError) + '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button class="btn sm primary" id="connDo" ' + (gen.connecting ? "disabled" : "") + '>' +
+              ic(gen.connecting ? "i-loader" : "i-plug", gen.connecting ? "spin" : "") + (gen.connecting ? " 连接中…" : " 建立会话") + '</button>' +
+          '</div>' +
+          '<div class="gnotice">连接成功后：服务端写入内存会话（owner=ui，可在台账「工作台」操作）并异步 upsert <span class="kbd">godzilla_records</span>（唯一键 task_id+url+pass+payload+cryption，冲突只刷新 updated_at 并保留 remark）；响应不含凭据。<br/>示意：选择「范围外资产」查看 400「资产不在任务授权范围内」；不选资产查看 400「缺少 assetId」；清空 pass/secretKey 查看必填校验。</div>';
+      } else {
+        body += '<div class="gfield"><label class="glabel">连接记录 <small>GET /api/security/godzilla/records?taskId=，列表不回显凭据</small></label>' +
+            '<select class="input sm" id="connRecord">' + recordOptionsHtml() + '</select></div>' +
+          '<div class="gerr">' + esc(gen.connError) + '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button class="btn sm primary" id="connRecDo" ' + (gen.connecting ? "disabled" : "") + '>' +
+              ic(gen.connecting ? "i-loader" : "i-refresh", gen.connecting ? "spin" : "") + (gen.connecting ? " 重连中…" : " 重连选中记录") + '</button>' +
+          '</div>' +
+          '<div class="gnotice">重连走 <span class="kbd">POST /api/security/godzilla/records/{id}/connect?taskId=</span>：服务端从 godzilla_records 取存储凭据直接建会话，前端不接触密码与密钥；示意记录按任务 #' + esc(String(effectiveGenTask())) + ' 过滤。</div>';
+      }
+      body += '</div>';
+      if (c){
+        body += '<div class="gresult">' +
+          '<div class="gh">' + ic("i-checkcircle") + ' 会话已建立 ' +
+            '<span class="badge secondary mono">' + esc(c.sessionId) + '</span>' +
+            '<span class="badge secondary mono">' + esc(c.payload) + '</span>' +
+            '<span class="badge outline mono">' + esc(c.cryption) + '</span></div>' +
+          '<div class="gkv">' +
+            kvRow("sessionId", c.sessionId) +
+            kvRow("台账会话 ID", "#" + c.sessionKey) +
+            kvRow("recordId", "#" + c.recordId) +
+            kvRow("taskId", "#" + c.taskId) +
+            kvRow("assetId / 资产", c.assetId + " · " + c.assetIp) +
+            kvRow("targetUrl（后端解析）", c.targetUrl) +
+            kvRow("payload / cryption", c.payload + " / " + c.cryption) +
+            kvRow("记录状态", "已 upsert godzilla_records（响应不含凭据）", "plain") +
+          '</div>' +
+          '<div class="gtools">' +
+            '<button class="btn xs primary" id="connOpenBench">' + ic("i-terminal") + ' 在工作台打开 #' + c.sessionKey + '</button>' +
+            '<button class="btn xs outline" id="connAgain">继续连接</button>' +
+          '</div>' +
+        '</div>';
+      }
+    }
+    return head + tabs + '<div class="gsheet-body">' + body + '</div>';
+  }
+
+  function renderGenSheet(){
+    if (!gen.open) return;
+    genSheet.innerHTML = genSheetHtml();
+    bindGenEvents();
+  }
+
+  function focusInGen(id){
+    var el = document.getElementById(id);
+    if (el){ try { el.focus(); } catch (e) {} }
+  }
+
+  function doGzGenerate(){
+    if (gen.generating) return;
+    gen.genError = "";
+    gen.generating = true;
+    renderGenSheet();
+    simulateGzGenerate().then(function(res){
+      gen.generating = false;
+      if (res.error){
+        gen.genError = res.error;
+        gen.result = null;
+        renderGenSheet();
+        toast("error", res.error);
+        return;
+      }
+      gen.result = res.result;
+      gen.genError = "";
+      renderGenSheet();
+      toast("success", "马体已生成：artifact " + res.result.artifactId + "（" + res.result.filename + "）");
+    });
+  }
+
+  function doGzConnect(){
+    if (gen.connecting) return;
+    gen.connecting = true;
+    gen.connError = "";
+    renderGenSheet();
+    simulateGzConnect().then(function(res){
+      gen.connecting = false;
+      if (res.error){
+        gen.connError = res.error;
+        gen.connResult = null;
+        renderGenSheet();
+        toast("error", res.error);
+        return;
+      }
+      gen.connResult = res.result;
+      gen.connError = "";
+      gen.recordId = String(res.result.recordId);
+      renderGenSheet();
+      toast("success", "已建立会话 " + res.result.sessionId + "（台账 #" + res.result.sessionKey + " · 记录 #" + res.result.recordId + "）");
+      renderAll();
+    });
+  }
+
+  function doGzRecordConnect(){
+    if (gen.connecting) return;
+    var taskId = effectiveGenTask();
+    var taskRecords = gen.records.filter(function(r){ return r.taskId === taskId; });
+    var rid = gen.recordId;
+    if (!rid && taskRecords.length) rid = String(taskRecords[0].id);
+    gen.connecting = true;
+    gen.connError = "";
+    renderGenSheet();
+    simulateGzRecordConnect(taskId, rid).then(function(res){
+      gen.connecting = false;
+      if (res.error){
+        gen.connError = res.error;
+        gen.connResult = null;
+        renderGenSheet();
+        toast("error", res.error);
+        return;
+      }
+      gen.connResult = res.result;
+      gen.connError = "";
+      gen.recordId = String(res.result.recordId);
+      renderGenSheet();
+      toast("success", "已重连记录 #" + res.result.recordId + " → 台账 #" + res.result.sessionKey);
+      renderAll();
+    });
+  }
+
+  function bindGenEvents(){
+    var closeBtn = document.getElementById("genClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeGenSheet);
+    Array.prototype.forEach.call(genSheet.querySelectorAll("[data-gtab]"), function(btn){
+      btn.addEventListener("click", function(){
+        var t = btn.getAttribute("data-gtab");
+        if (t === gen.tab) return;
+        gen.tab = t;
+        gen.genError = ""; gen.connError = "";
+        renderGenSheet();
+      });
+    });
+    var taskEl = document.getElementById("genTask");
+    if (taskEl) taskEl.addEventListener("change", function(){
+      gen.taskId = Number(taskEl.value);
+      gen.result = null; gen.genError = "";
+      gen.connResult = null; gen.connError = "";
+      gen.recordId = "";
+      renderGenSheet();
+    });
+
+    // 生成页签
+    var pEl = document.getElementById("genPayload");
+    if (pEl) pEl.addEventListener("change", function(){ gen.payload = pEl.value; gen.result = null; gen.genError = ""; renderGenSheet(); });
+    var crEl = document.getElementById("genCryption");
+    if (crEl) crEl.addEventListener("change", function(){ gen.cryption = crEl.value; gen.result = null; gen.genError = ""; renderGenSheet(); });
+    var passEl = document.getElementById("genPass");
+    if (passEl) passEl.addEventListener("input", function(){ gen.pass = passEl.value; });
+    var secEl = document.getElementById("genSecret");
+    if (secEl) secEl.addEventListener("input", function(){ gen.secretKey = secEl.value; });
+    var sufEl = document.getElementById("genSuffix");
+    if (sufEl) sufEl.addEventListener("input", function(){ gen.suffix = sufEl.value; });
+    var c2El = document.getElementById("genC2");
+    if (c2El) c2El.addEventListener("change", function(){ gen.c2Name = c2El.value; });
+    var randBtn = document.getElementById("genRand");
+    if (randBtn) randBtn.addEventListener("click", function(){
+      gen.pass = "artex_" + randHex(3);
+      gen.secretKey = "key_" + randHex(6);
+      renderGenSheet();
+      toast("info", "已随机填充 pass / secretKey（仅表单字段，不写入任何存储）");
+    });
+    var genDoBtn = document.getElementById("genDo");
+    if (genDoBtn) genDoBtn.addEventListener("click", doGzGenerate);
+    var dlBtn = document.getElementById("genDownload");
+    if (dlBtn) dlBtn.addEventListener("click", function(){
+      if (!gen.result) return;
+      toast("info", "示意页不访问后端；真实环境为 GET " + gen.result.downloadUrl + "（携带 JWT，后端校验 taskId 并在产物目录内查找）");
+    });
+    var copyArt = document.getElementById("genCopyArtifact");
+    if (copyArt) copyArt.addEventListener("click", function(){
+      if (gen.result) copyText(gen.result.artifactId, "已复制 artifactId");
+    });
+    var goConn = document.getElementById("genGoConnect");
+    if (goConn) goConn.addEventListener("click", function(){
+      if (gen.result){
+        gen.connPayload = gen.result.payload;
+        gen.connCryption = gen.result.cryption;
+        gen.connSuffix = "";
+        gen.connError = ""; gen.connResult = null;
+      }
+      gen.tab = "connect";
+      gen.mode = "new";
+      renderGenSheet();
+      focusInGen("genAsset");
+    });
+
+    // 连接页签
+    Array.prototype.forEach.call(genSheet.querySelectorAll("[data-gzmode]"), function(btn){
+      btn.addEventListener("click", function(){
+        var m = btn.getAttribute("data-gzmode");
+        if (m === gen.mode) return;
+        gen.mode = m;
+        gen.connError = ""; gen.connResult = null;
+        renderGenSheet();
+      });
+    });
+    var assetEl = document.getElementById("genAsset");
+    if (assetEl) assetEl.addEventListener("change", function(){ gen.assetId = assetEl.value; gen.connError = ""; });
+    var cpEl = document.getElementById("connPayload");
+    if (cpEl) cpEl.addEventListener("change", function(){ gen.connPayload = cpEl.value; gen.connError = ""; });
+    var ccEl = document.getElementById("connCryption");
+    if (ccEl) ccEl.addEventListener("change", function(){ gen.connCryption = ccEl.value; gen.connError = ""; });
+    var cpassEl = document.getElementById("connPass");
+    if (cpassEl) cpassEl.addEventListener("input", function(){ gen.connPass = cpassEl.value; });
+    var csecEl = document.getElementById("connSecret");
+    if (csecEl) csecEl.addEventListener("input", function(){ gen.connSecret = csecEl.value; });
+    var encEl = document.getElementById("connEncoding");
+    if (encEl) encEl.addEventListener("input", function(){ gen.connEncoding = encEl.value; });
+    var csufEl = document.getElementById("connSuffix");
+    if (csufEl) csufEl.addEventListener("input", function(){ gen.connSuffix = csufEl.value; });
+    var ctEl = document.getElementById("connTimeout");
+    if (ctEl) ctEl.addEventListener("input", function(){ gen.connTimeout = Number(ctEl.value) || 0; });
+    var rtEl = document.getElementById("readTimeout");
+    if (rtEl) rtEl.addEventListener("input", function(){ gen.readTimeout = Number(rtEl.value) || 0; });
+    var pxyEl = document.getElementById("connProxy");
+    if (pxyEl) pxyEl.addEventListener("change", function(){ gen.proxyType = pxyEl.value; });
+    var connDoBtn = document.getElementById("connDo");
+    if (connDoBtn) connDoBtn.addEventListener("click", doGzConnect);
+    var recEl = document.getElementById("connRecord");
+    if (recEl) recEl.addEventListener("change", function(){ gen.recordId = recEl.value; gen.connError = ""; });
+    var recDoBtn = document.getElementById("connRecDo");
+    if (recDoBtn) recDoBtn.addEventListener("click", doGzRecordConnect);
+    var openBenchBtn = document.getElementById("connOpenBench");
+    if (openBenchBtn) openBenchBtn.addEventListener("click", function(){
+      if (!gen.connResult) return;
+      var id = gen.connResult.sessionKey;
+      closeGenSheet();
+      openWorkbench(id);
+    });
+    var againBtn = document.getElementById("connAgain");
+    if (againBtn) againBtn.addEventListener("click", function(){
+      gen.connResult = null; gen.connError = "";
+      renderGenSheet();
+      focusInGen("genAsset");
+    });
+  }
+
+  function openGenSheet(tab){
+    if (wb.open) closeSheet();
+    gen.open = true;
+    gen.tab = tab || "generate";
+    genMask.classList.add("show");
+    genSheet.classList.add("open");
+    renderGenSheet();
+  }
+  function closeGenSheet(){
+    gen.open = false;
+    genSheet.classList.remove("open");
+    genMask.classList.remove("show");
+    setTimeout(function(){ if (!gen.open) genSheet.innerHTML = ""; }, 240);
+  }
+  genMask.addEventListener("click", closeGenSheet);
+  document.getElementById("btnGenShell").addEventListener("click", function(){ openGenSheet("generate"); });
+
+  // 点击页面其它地方收起超时下拉
+  document.addEventListener("click", function(){
+    var sel = document.getElementById("shTimeout");
+    if (sel) sel.classList.remove("open");
+  });
+
+  // ======================================================================
+  // 主渲染 & 事件
+  // ======================================================================
+  function renderAll(){
+    renderSidebar();
+    renderCrumb();
+    if (state.view === "intranet"){
+      document.getElementById("page-intranet").classList.remove("hiddenfile");
+      document.getElementById("page-task").classList.add("hiddenfile");
+      renderHeader();
+      renderTopology();
+      renderTabsBar();
+      renderTabBody();
+    } else {
+      document.getElementById("page-intranet").classList.add("hiddenfile");
+      document.getElementById("page-task").classList.remove("hiddenfile");
+      renderTaskView();
+    }
+  }
+
+  // 顶部说明栏视图切换
+  document.getElementById("capSeg").addEventListener("click", function(e){
+    var btn = e.target.closest ? e.target.closest("button[data-view]") : null;
+    if (!btn) return;
+    var v = btn.getAttribute("data-view");
+    if (v === state.view) return;
+    state.view = v;
+    Array.prototype.forEach.call(document.getElementById("capSeg").querySelectorAll("button"), function(b){
+      b.classList.toggle("on", b === btn);
+    });
+    renderAll();
+  });
+
+  // 任务筛选器
+  var taskSelect = document.getElementById("taskSelect");
+  taskSelect.addEventListener("click", function(e){
+    e.stopPropagation();
+    taskSelect.classList.toggle("open");
+  });
+  document.getElementById("taskMenu").addEventListener("click", function(e){
+    var mi = e.target.closest ? e.target.closest(".mi") : null;
+    if (!mi) return;
+    var v = mi.getAttribute("data-task");
+    state.taskId = v === "all" ? "all" : Number(v);
+    state.hostFilter = null;
+    state.credFilter = "";
+    taskSelect.classList.remove("open");
+    renderAll();
+  });
+  document.addEventListener("click", function(){ taskSelect.classList.remove("open"); });
+  taskSelect.addEventListener("keydown", function(e){
+    if (e.key === "Enter" || e.key === " "){ e.preventDefault(); taskSelect.classList.toggle("open"); }
+  });
+
+  document.getElementById("btnRefreshAll").addEventListener("click", refreshAll);
+
+  // 内网 Tabs 切换
+  document.getElementById("intranetTabs").addEventListener("click", function(e){
+    var btn = e.target.closest ? e.target.closest("button[data-tab]") : null;
+    if (!btn) return;
+    state.tab = btn.getAttribute("data-tab");
+    renderTabsBar();
+    renderTabBody();
+  });
+
+  // 拓扑节点点击
+  document.getElementById("topoNodes").addEventListener("click", function(e){
+    var node = e.target.closest ? e.target.closest(".tnode") : null;
+    if (!node) return;
+    if (node.getAttribute("data-callback") === "1"){
+      toast("info", "平台自身（回连端）不参与主机过滤；请点击具体主机节点");
+      return;
+    }
+    var id = node.getAttribute("data-node");
+    var ip = node.getAttribute("data-ip") || "";
+    if (state.hostFilter && state.hostFilter.id === id){
+      state.hostFilter = null;
+    } else {
+      state.hostFilter = { id: id, ip: ip };
+      state.tab = "sessions";
+    }
+    renderTopology();
+    renderTabsBar();
+    renderTabBody();
+  });
+
+  // 台账区域事件委托
+  var tabBodyEl = document.getElementById("tabBody");
+  tabBodyEl.addEventListener("click", function(e){
+    var t = e.target;
+    var clearBtn = t.closest ? t.closest("#clearHostFilter") : null;
+    if (clearBtn){
+      state.hostFilter = null;
+      renderTopology();
+      renderTabBody();
+      return;
+    }
+    if (t.closest && t.closest("#btnRefreshTunnels")){
+      if (state.loadingTunnels) return;
+      state.loadingTunnels = true;
+      renderTabBody();
+      setTimeout(function(){
+        state.loadingTunnels = false;
+        state.tunnels.forEach(function(x){ if (x.state === "alive") x.last_check = new Date().toISOString(); });
+        renderAll();
+      }, 520);
+      return;
+    }
+    var link = t.closest ? t.closest("a.url") : null;
+    if (link){
+      e.preventDefault();
+      toast("info", "示意页不会打开外部链接：" + link.getAttribute("data-url"));
+      return;
+    }
+    var btn = t.closest ? t.closest("button[data-act]") : null;
+    if (!btn) return;
+    var act = btn.getAttribute("data-act");
+    var id = Number(btn.getAttribute("data-id"));
+    if (act === "probe") probeSession(id);
+    else if (act === "workbench") openWorkbench(id);
+    else if (act === "handoff") handoffFlow(id);
+    else if (act === "del") deleteSessionFlow(id);
+    else if (act === "teardown") teardownTunnelFlow(id);
+  });
+  tabBodyEl.addEventListener("input", function(e){
+    if (e.target && e.target.id === "credFilterInput"){
+      state.credFilter = e.target.value;
+      var pos = e.target.selectionStart;
+      renderTabBody();
+      var el = document.getElementById("credFilterInput");
+      if (el){ el.focus(); try { el.setSelectionRange(pos, pos); } catch (err) {} }
+    }
+  });
+
+  // 任务详情视图（待授权网段）事件委托
+  document.getElementById("taskBody").addEventListener("click", function(e){
+    var btn = e.target.closest ? e.target.closest("button[data-act]") : null;
+    if (!btn) return;
+    var act = btn.getAttribute("data-act");
+    var id = Number(btn.getAttribute("data-id"));
+    var row = null;
+    state.pendingScope.forEach(function(r){ if (r.id === id) row = r; });
+    if (!row) return;
+    if (state.decidingScope[id]) return;
+    state.decidingScope[id] = true;
+    renderTaskView();
+    setTimeout(function(){
+      delete state.decidingScope[id];
+      state.pendingScope = state.pendingScope.filter(function(r){ return r.id !== id; });
+      if (act === "scope-approve"){
+        state.scopeList.push({ value: row.value, note: "批准加入（原待授权网段）" });
+        toast("success", "已批准 " + row.value + " 加入测试范围");
+      } else {
+        toast("success", "已忽略 " + row.value);
+      }
+      renderTaskView();
+    }, 650);
+  });
+
+  // Esc 关闭对话框 / 工作台
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape"){
+      if (dlgState.open) closeDialog();
+      else if (wb.open) closeSheet();
+      else if (gen.open) closeGenSheet();
+    }
+  });
+
+  // 初始化
+  renderAll();
+})();
+</script>
+</body>
+</html>

@@ -92,6 +92,7 @@ export const sidebarItems: NavGroup[] = [
         subItems: [
           { id: "jmg", title: "Jmg管理", url: "/security/jmg", icon: Bug },
           { id: "webshell", title: "webshell管理", url: "/security/webshell", icon: Terminal },
+          { id: "intranet", title: "内网作战", url: "/security/intranet", icon: Network },
           { id: "security-skills", title: "Skill技能库", url: "/security/skills", icon: BookMarked },
         ],
       },
