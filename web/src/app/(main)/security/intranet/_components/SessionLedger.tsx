@@ -68,7 +68,12 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
     api
       .godzillaBasics(sid, controller.signal)
       .then(() => setProbeState((prev) => ({ ...prev, [sid]: "alive" })))
-      .catch(() => setProbeState((prev) => ({ ...prev, [sid]: "lost" })))
+      .catch(() => {
+        setProbeState((prev) => ({ ...prev, [sid]: "lost" }));
+        // 失连通常意味着 worker 侧已回收会话（如目标服务停止），
+        // 服务端会同步清理会话表，这里刷新台账让幽灵活跃行消失。
+        onChanged();
+      })
       .finally(() => {
         window.clearTimeout(timer);
         setProbing("");

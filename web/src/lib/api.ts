@@ -178,7 +178,13 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(message);
   }
   if (r.status === 204) return undefined as T;
-  return r.json();
+  const data = (await r.json()) as T & { error?: unknown };
+  // 兜底：个别链路可能以 200 携带错误体（如 worker 会话已回收的转发响应），
+  // 仅凭 HTTP 状态判定成功会让探活等调用误判为存活。
+  if (data && typeof data === "object" && typeof data.error === "string" && data.error.trim()) {
+    throw new Error(data.error.trim());
+  }
+  return data;
 }
 
 async function downloadBinary(path: string, filename: string): Promise<void> {

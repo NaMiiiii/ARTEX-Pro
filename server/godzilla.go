@@ -525,7 +525,7 @@ func (s *Server) gzSessionFiles(w http.ResponseWriter, r *http.Request) {
 	data, _, workerErr := gzWorkerInst.call(r.Context(), http.MethodPost,
 		"/session/"+url.PathEscape(meta.ID)+"/files",
 		gzMustJSON(map[string]any{"op": "list", "path": path}))
-	if workerErr != nil || !gzWorkerOK(w, data, workerErr) {
+	if !gzWorkerRespond(w, data, workerErr, meta.ID) {
 		return
 	}
 	gzWriteRaw(w, data)
@@ -702,7 +702,7 @@ func (s *Server) gzSessionFileMutate(w http.ResponseWriter, r *http.Request) {
 	}
 	data, _, workerErr := gzWorkerInst.call(r.Context(), http.MethodPost,
 		"/session/"+url.PathEscape(meta.ID)+"/files", gzMustJSON(req))
-	if workerErr != nil || !gzWorkerOK(w, data, workerErr) {
+	if !gzWorkerRespond(w, data, workerErr, meta.ID) {
 		return
 	}
 	gzWriteRaw(w, data)
@@ -718,7 +718,7 @@ func (s *Server) gzSessionFileDelete(w http.ResponseWriter, r *http.Request) {
 	data, _, workerErr := gzWorkerInst.call(r.Context(), http.MethodPost,
 		"/session/"+url.PathEscape(meta.ID)+"/files",
 		gzMustJSON(map[string]any{"op": "delete", "path": path}))
-	if workerErr != nil || !gzWorkerOK(w, data, workerErr) {
+	if !gzWorkerRespond(w, data, workerErr, meta.ID) {
 		return
 	}
 	gzWriteRaw(w, data)
@@ -733,7 +733,7 @@ func (s *Server) gzSessionBasics(w http.ResponseWriter, r *http.Request) {
 	}
 	data, _, workerErr := gzWorkerInst.call(r.Context(), http.MethodGet,
 		"/session/"+url.PathEscape(meta.ID)+"/basics", nil)
-	if workerErr != nil || !gzWorkerOK(w, data, workerErr) {
+	if !gzWorkerRespond(w, data, workerErr, meta.ID) {
 		return
 	}
 	gzAudit(meta.TaskID, "basics", meta.ID, "", http.StatusOK)
@@ -758,7 +758,7 @@ func (s *Server) gzSessionExec(w http.ResponseWriter, r *http.Request) {
 	}
 	data, _, workerErr := gzWorkerInst.call(r.Context(), http.MethodPost,
 		"/session/"+url.PathEscape(meta.ID)+"/exec", gzMustJSON(body))
-	if workerErr != nil || !gzWorkerOK(w, data, workerErr) {
+	if !gzWorkerRespond(w, data, workerErr, meta.ID) {
 		return
 	}
 	gzAudit(meta.TaskID, "exec", meta.ID, "", http.StatusOK)
@@ -782,7 +782,7 @@ func (s *Server) gzSessionSQL(w http.ResponseWriter, r *http.Request) {
 	}
 	data, _, workerErr := gzWorkerInst.call(r.Context(), http.MethodPost,
 		"/session/"+url.PathEscape(meta.ID)+"/sql", gzMustJSON(body))
-	if workerErr != nil || !gzWorkerOK(w, data, workerErr) {
+	if !gzWorkerRespond(w, data, workerErr, meta.ID) {
 		return
 	}
 	gzAudit(meta.TaskID, "sql", meta.ID, "", http.StatusOK)
@@ -834,7 +834,7 @@ func (s *Server) gzSessionDelete(w http.ResponseWriter, r *http.Request) {
 	gzSessions.Unlock()
 	data, _, workerErr := gzWorkerInst.call(r.Context(), http.MethodDelete,
 		"/session/"+url.PathEscape(meta.ID), nil)
-	if workerErr != nil || !gzWorkerOK(w, data, workerErr) {
+	if !gzWorkerRespond(w, data, workerErr, meta.ID) {
 		return
 	}
 	gzWriteRaw(w, data)
@@ -1015,6 +1015,35 @@ func gzWorkerOK(w http.ResponseWriter, data []byte, err error) bool {
 	// 只做错误检查；响应由各 handler 单次写出（此前在这里 writeJSON 会导致
 	// handler 的 gzWriteRaw 追加第二份响应体，产生非法的双 JSON）。
 	return true
+}
+
+// gzWorkerRespond 在 gzWorkerOK 的传输层检查之上追加错误体识别：
+// worker 会话级接口失败时其错误体原样带 error/code 字段，此前经 gzWriteRaw
+// 一律以 200 转发，前端据状态码判定成功导致"探活误报存活/命令失败静默"。
+// worker 判定会话已回收时，同步清理本地会话表，避免 UI 继续展示幽灵会话。
+func gzWorkerRespond(w http.ResponseWriter, data []byte, callErr error, sessionID string) bool {
+	if !gzWorkerOK(w, data, callErr) {
+		return false
+	}
+	var payload struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}
+	if json.Unmarshal(data, &payload) != nil || payload.Error == "" {
+		return true
+	}
+	gone := payload.Code == "NOT_FOUND" || strings.Contains(payload.Error, "会话不存在")
+	if gone && sessionID != "" {
+		gzSessions.Lock()
+		delete(gzSessions.items, sessionID)
+		gzSessions.Unlock()
+	}
+	status := http.StatusBadGateway
+	if gone {
+		status = http.StatusNotFound
+	}
+	writeErr(w, status, payload.Error)
+	return false
 }
 
 func gzWriteRaw(w http.ResponseWriter, data []byte) {

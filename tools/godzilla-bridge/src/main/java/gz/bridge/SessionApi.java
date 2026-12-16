@@ -282,6 +282,19 @@ public final class SessionApi {
         s.lock.lock();
         try {
             s.touch();
+            // 探活语义：目标失连时 payload 可能返回缓存的旧基础信息且不抛错，
+            // safeBasics 又会把异常吞成空串，两者都会让上层把 200 误判为存活。
+            // 以带 nonce 的 echo 往返作为连通性判据，未回显即显式报错。
+            String nonce = "gzprobe" + Long.toHexString(System.nanoTime());
+            String echo;
+            try {
+                echo = s.payload.execCommand("echo " + nonce);
+            } catch (Throwable e) {
+                throw Dto.bad("目标失连（" + diagnose(e) + "）");
+            }
+            if (echo == null || !echo.contains(nonce)) {
+                throw Dto.bad("目标失连：探活回显未命中（目标可能已停止或内存马失效）");
+            }
             Map<String, Object> result = new LinkedHashMap<String, Object>();
             result.put("basicsInfo", safeBasics(s.payload));
             return result;
