@@ -1897,7 +1897,7 @@ export interface JmgGenerateResult {
   downloadUrl?: string;
 }
 
-// ---- 安全管理 → webshell管理（哥斯拉特战版） ----
+// ---- 安全管理 → 内网作战（哥斯拉特战版） ----
 export interface GodzillaOptions {
   version: string;
   payloads: string[];
@@ -1943,6 +1943,8 @@ export interface GodzillaSession {
   targetUrl: string;
   payload: string;
   cryption: string;
+  /** 来源：ui=操作员页面建立，agent=agent 自主建立 */
+  owner?: string;
   createdAt: string;
   basicsInfo?: string;
 }
@@ -2038,8 +2040,12 @@ export interface GodzillaRecordConnectResult extends GodzillaSessionResult {
  *  两源共用展示字段；active=true 时 sessionId 可用，false 时 recordId 可用。 */
 export interface IntranetSessionRow {
   active: boolean;
+  /** 所属任务 ID（活跃会话与连接记录均归属某一任务，跨任务不合并） */
+  taskId: string;
   sessionId?: string;
   recordId?: string;
+  /** 活跃会话来源：ui=操作员页面建立，agent=agent 自主建立 */
+  owner?: string;
   assetId: number;
   targetUrl: string;
   payload: string;
@@ -2099,4 +2105,62 @@ export interface GodzillaSQLResult {
 export interface GodzillaPluginsResult {
   plugins: GodzillaPlugin[];
   enabled: boolean;
+}
+
+// ---- 任务级测试凭据（凭据页签 / 创建任务表单 / 内网作战凭据视图） ----
+// 密码字段为掩码：非空密码在 HTTP 响应中固定为 "__masked__"（不回显任何明文或片段）；
+// 空串表示用户只声明了账号、等待 agent 注册后回填。
+export interface TaskCredential {
+  id: number;
+  task_id: number;
+  domain: string;
+  username: string;
+  password: string;
+  source: "user" | "agent";
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TaskCredentialInput {
+  domain: string;
+  username: string;
+  password: string;
+  note?: string;
+}
+
+// ---- 内网横向拓扑（只读派生视图：仅入口机器 + 横向取得服务器权限的机器） ----
+export interface IntranetTopoNode {
+  id: string;
+  type: "host" | string;
+  ip: string;
+  hostname: string;
+  role: "entry" | "lateral";
+  access: string;
+  access_detail?: string;
+  task_id?: string;
+  evidence?: string[];
+}
+
+export interface IntranetTopoEdge {
+  id: string;
+  source: string;
+  target: string;
+  rel: "lateral" | string;
+  label: string;
+}
+
+export interface IntranetTopoSummary {
+  machines: number;
+  entry: number;
+  lateral: number;
+  filtered_assets: number;
+  filtered_credentials: number;
+  truncated: boolean;
+}
+
+export interface IntranetTopologyResult {
+  nodes: IntranetTopoNode[];
+  edges: IntranetTopoEdge[];
+  summary: IntranetTopoSummary;
 }

@@ -640,6 +640,12 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 	main.SetProxy(s.m.ProxyAddr(), s.m.ProxyCACert())
 	main.SetWebSearch(s.webSearchFor("mainagent"))
 	main.SetSteerWork(s.engine.SteerWork) // steer_work：人对运行中 work 实时纠偏
+	// Task sandbox: bind this task's execution backend (nil when ARTEX_SANDBOX
+	// is not enabled, which keeps the original tool behavior).
+	texec := s.taskExecFor(t.ID)
+	wk.SetTaskExec(texec)
+	pl.SetTaskExec(texec)
+	main.SetTaskExec(texec)
 	bundle := &taskAgentBundle{
 		runtime: goalRuntime, plannerRuntime: plannerRuntime, workerRuntime: workerRuntime,
 		mainRuntime: mainRuntime, pl: pl, wk: wk, main: main,

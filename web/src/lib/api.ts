@@ -75,6 +75,7 @@ import type {
   InterceptDetail,
   InterceptPending,
   InterceptRule,
+  IntranetTopologyResult,
   JmgGenerateRequest,
   JmgGenerateResult,
   JmgOptions,
@@ -115,6 +116,8 @@ import type {
   TaskAssetScopeMutation,
   TaskCategory,
   TaskConstraint,
+  TaskCredential,
+  TaskCredentialInput,
   TaskGoal,
   TaskLLMResolutions,
   TaskNode,
@@ -351,6 +354,7 @@ export const api = {
     coverageEnabled?: boolean;
     interceptRules?: AssetInterceptRuleInput[];
     runWindow?: TaskRunWindow;
+    credentials?: TaskCredentialInput[];
   }) =>
     post<Task>("/tasks", {
       name: input.name ?? "",
@@ -370,6 +374,12 @@ export const api = {
       coverage_enabled: input.coverageEnabled ?? true, // 默认开;false=关闭资产覆盖度功能
       intercept_rules: input.interceptRules ?? [], // 任务级资产拦截规则
       run_window: input.runWindow,
+      credentials: (input.credentials ?? []).map((c) => ({
+        domain: c.domain.trim(),
+        username: c.username.trim(),
+        password: c.password,
+        note: (c.note ?? "").trim(),
+      })),
     }),
   taskCategories: () => get<{ categories: TaskCategory[] }>("/task-categories").then((r) => arr(r.categories)),
   updateTask: (id: string, input: { name?: string; pinned?: boolean }) => patch<Task>(`/tasks/${id}`, input),
@@ -408,6 +418,18 @@ export const api = {
       active_llm_profile_id: activeLLMProfileId ?? null,
     }),
   deleteTask: (id: string, options: DeleteTaskOptions) => del<DeleteTaskResult>(`/tasks/${id}`, options),
+  // ---- 任务级测试凭据 ----
+  // 列表响应的 password 为解密后的明文（空串=待 agent 注册回填）。
+  taskCredentials: (id: string) => get<TaskCredential[]>(`/tasks/${encodeURIComponent(id)}/credentials`).then(arr),
+  addTaskCredential: (id: string, input: TaskCredentialInput) =>
+    post<TaskCredential>(`/tasks/${encodeURIComponent(id)}/credentials`, {
+      domain: input.domain.trim(),
+      username: input.username.trim(),
+      password: input.password,
+      note: (input.note ?? "").trim(),
+    }),
+  deleteTaskCredential: (id: string, credentialId: number) =>
+    del<{ deleted: number }>(`/tasks/${encodeURIComponent(id)}/credentials/${credentialId}`),
   controlTask: (id: string, action: "pause" | "resume") =>
     post<{ id: string; paused: boolean; queued: boolean; status: string }>(`/tasks/${encodeURIComponent(id)}/control`, {
       action,
@@ -1528,17 +1550,32 @@ export const api = {
     patch<{ updated: boolean }>(`/security/skills/${encodeURIComponent(id)}`, s),
   securitySkillDelete: (id: string) => del<{ deleted: boolean }>(`/security/skills/${encodeURIComponent(id)}`),
 
-  // ---- 安全管理 → webshell管理（哥斯拉特战版） ----
+  // ---- 安全管理 → 内网作战（哥斯拉特战版） ----
   godzillaOptions: () => get<GodzillaOptions>("/security/godzilla/options"),
   godzillaHealth: () => get<{ worker: "ok" | "unavailable" }>("/security/godzilla/health"),
+  // 内网拓扑（只读派生）：task_id 为空=全部任务
+  intranetTopology: (taskId = "") =>
+    get<IntranetTopologyResult>(`/security/intranet/topology${taskId ? `?task_id=${encodeURIComponent(taskId)}` : ""}`),
+  // 内网作战凭据视图：后端仅提供按任务的列表，这里聚合各任务
+  taskCredentialsMany: (taskIds: string[]) =>
+    Promise.all(
+      taskIds.map((id) =>
+        get<TaskCredential[]>(`/tasks/${encodeURIComponent(id)}/credentials`)
+          .then((list) => arr(list))
+          .catch(() => [] as TaskCredential[]),
+      ),
+    ).then((lists) => lists.flat()),
   godzillaGenerate: (req: GodzillaGenerateRequest) => post<GodzillaGenerateResult>("/security/godzilla/generate", req),
   godzillaDownloadArtifact: (id: string, taskId: string, filename: string) =>
     downloadBinary(
       `/security/godzilla/artifacts/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`,
       filename,
     ),
-  godzillaSessions: (taskId: string) =>
-    get<{ sessions: GodzillaSession[] }>(`/security/godzilla/sessions?taskId=${encodeURIComponent(taskId)}`),
+  // 不传 taskId 时后端返回全部任务的活跃会话（内网作战默认全量视图）
+  godzillaSessions: (taskId = "") =>
+    get<{ sessions: GodzillaSession[] }>(
+      `/security/godzilla/sessions${taskId ? `?taskId=${encodeURIComponent(taskId)}` : ""}`,
+    ),
   godzillaSessionOpen: (req: GodzillaSessionOpenRequest) =>
     post<GodzillaSessionResult>("/security/godzilla/sessions", req),
   godzillaSessionClose: (sessionId: string, taskId: string) =>
@@ -1639,8 +1676,11 @@ export const api = {
   // 探活即无害探针：basics 是只读打到目标的请求，超时/失败按失连处理
   godzillaBasics: (sessionId: string, signal?: AbortSignal) =>
     get<GodzillaBasicsResult>(`/security/godzilla/sessions/${encodeURIComponent(sessionId)}/basics`, { signal }),
-  godzillaRecords: (taskId: string) =>
-    get<{ records: GodzillaRecord[] }>(`/security/godzilla/records?taskId=${encodeURIComponent(taskId)}`),
+  // 不传 taskId 时后端返回全部任务的连接记录
+  godzillaRecords: (taskId = "") =>
+    get<{ records: GodzillaRecord[] }>(
+      `/security/godzilla/records${taskId ? `?taskId=${encodeURIComponent(taskId)}` : ""}`,
+    ),
   godzillaRecordRemark: (id: string, taskId: string, remark: string) =>
     patch<{ updated: boolean }>(
       `/security/godzilla/records/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`,

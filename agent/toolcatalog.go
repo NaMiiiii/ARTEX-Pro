@@ -46,7 +46,9 @@ func builtinToolsByAgent() map[string][]actool.CoreTool {
 		// pentest（独立渗透 agent）默认绑：查资产 / 插资产 / 报漏洞 / 查漏洞 / 查企业。
 		// 新库由此 seed 写入；老库由 seedPentestDefaultBindings 迁移。
 		"pentest": {ts.listAssets(), ts.insertAssets(), ts.addFinding(), ts.listFindings(), ts.listCompanies(),
-			ts.godzillaSessionOpen(), ts.godzillaSessionClose(), ts.godzillaFiles(), ts.godzillaSQL()},
+			ts.jmgGenerate(), ts.godzillaGenerate(),
+			ts.godzillaSessionOpen(), ts.godzillaSessionClose(), ts.godzillaFiles(), ts.godzillaSQL(),
+			ts.saveTaskCredential(), ts.listTaskCredentials()},
 	}
 }
 

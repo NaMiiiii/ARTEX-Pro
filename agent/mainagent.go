@@ -36,6 +36,7 @@ type MainAgent struct {
 	nonStreamingFn  func() bool                            // resolver: use non-streaming (Complete) path? (nil = streaming)
 	noaEnabledFn    func() bool                            // resolver: use experimental noa compaction? (nil = off)
 	maxTokensFn     func() int                             // resolver: per-reply output cap (nil/0 = send no cap)
+	texec           TaskExec                               // task sandbox execution backend; nil = sandbox disabled (tools run locally)
 }
 
 // SetNoaEnabled wires a resolver deciding whether runs use the experimental noa
@@ -65,6 +66,9 @@ func NewMainAgent(prov llm.Provider, model, workDir string, tx *transcript.Store
 }
 
 func (m *MainAgent) SetCompactionWindowResolver(fn func() int) { m.windowFn = fn }
+
+// SetTaskExec binds the task's sandbox execution backend (nil = disabled).
+func (m *MainAgent) SetTaskExec(t TaskExec) { m.texec = t }
 
 func (m *MainAgent) compactionWindow() int {
 	if m.windowFn != nil {
@@ -152,7 +156,7 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 		TaskID: taskID, ExplorationID: explorationID(ts),
 		NetworkRestricted: networkRestricted, EgressProxy: runProxyAddr, EgressCACert: m.proxyCACert,
 	})
-	tools, def, cleanup := AugmentTools(ctx, "mainagent", base)
+	tools, def, cleanup := AugmentTools(ctx, "mainagent", base, m.texec)
 	defer cleanup()
 	// 本任务的工作目录 <workDir>/tasks/<taskID>，先建好。
 	mainDir := ensureRunDir(m.workDir, taskID, 0)

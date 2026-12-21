@@ -372,6 +372,12 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 静态加密（at-rest）：密钥取 ARTEX_SECRET_KEY，否则 <dataDir>/secret.key（持久卷内）；
+	// 库内已有密文而密钥缺失/错误时拒绝启动。必须在任何凭据读写前完成。
+	if err := pg.InitSecrets(dir); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("init secrets: %w", err)
+	}
 	if err := pg.RecoverFindingRetests(); err != nil {
 		pg.Close()
 		return nil, fmt.Errorf("recover finding retests: %w", err)

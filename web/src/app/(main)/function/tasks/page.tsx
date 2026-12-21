@@ -47,6 +47,7 @@ import { toast } from "sonner";
 import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
+import { TaskCredentialsEditor } from "@/components/task-credentials-editor";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
 import { defaultRunWindow, TaskRunWindowFields, TaskRunWindowStatus } from "@/components/task-run-window";
 import { TaskTemplateControls } from "@/components/task-template-controls";
@@ -134,6 +135,7 @@ import type {
   TaskArchive,
   TaskArchiveState,
   TaskCategory,
+  TaskCredentialInput,
   TaskStatus,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -1226,9 +1228,7 @@ const TaskRow = React.memo(function TaskRow({
           const f = task.findings;
           const total = f ? f.critical + f.high + f.medium + f.low : 0;
           if (!f || total === 0) return <span className="text-muted-foreground">0</span>;
-          const seg = (n: number, cls: string) => (
-            <span className={n > 0 ? cls : "text-muted-foreground"}>{n}</span>
-          );
+          const seg = (n: number, cls: string) => <span className={n > 0 ? cls : "text-muted-foreground"}>{n}</span>;
           return (
             <span className="font-medium whitespace-nowrap" title="严重 / 高 / 中 / 低">
               {seg(f.critical, "text-rose-600 dark:text-rose-400")}
@@ -2411,7 +2411,9 @@ function SourceTaskPicker({
             const label = task ? taskLabel(task) : "未知任务";
             return (
               <ComboboxChip key={taskID} className="max-w-[18rem]" title={`#${taskID} · ${label}`}>
-                <span className="truncate">#{taskID} · {label}</span>
+                <span className="truncate">
+                  #{taskID} · {label}
+                </span>
               </ComboboxChip>
             );
           })}
@@ -3113,6 +3115,7 @@ function CreateTaskSheet({
   const [seedFirstIntent, setSeedFirstIntent] = React.useState(false); // 创建时下发种子意图,worker 免等首轮 planner 直接开跑;默认关闭,走标准先规划再执行
   const [coverageEnabled, setCoverageEnabled] = React.useState(true); // 资产覆盖度功能;默认开。关闭=不计算/展示覆盖度、不累积范围、隐藏范围类工具(company 关联不受影响)
   const [interceptRules, setInterceptRules] = React.useState<AssetInterceptRuleInput[]>([]); // 任务级资产拦截规则(仅本任务生效,不进全局表)
+  const [credentials, setCredentials] = React.useState<TaskCredentialInput[]>([]); // 任务级测试账号(随创建提交,密码留空=待 agent 回填)
   // 方式1 文件上传:建任务前把文件暂存到 drafts/<draftId>/uploads/,拿回绝对路径追加进描述。
   const [uploading, setUploading] = React.useState(false);
   const [uploadCount, setUploadCount] = React.useState(0);
@@ -3216,7 +3219,10 @@ function CreateTaskSheet({
         cyberspaceSearchEnabled: redTeamSpecialEnabled,
         cyberspaceAuthorizationConfirmed: redTeamSpecialEnabled && cyberspaceAuthorizationConfirmed,
         cyberspaceAuthorizationScopes: redTeamSpecialEnabled
-          ? cyberspaceAuthorizationScopes.split(/\r?\n/).map((scope) => scope.trim()).filter(Boolean)
+          ? cyberspaceAuthorizationScopes
+              .split(/\r?\n/)
+              .map((scope) => scope.trim())
+              .filter(Boolean)
           : [],
         timeoutSeconds: timeoutSec,
         seedFirstIntent,
@@ -3226,6 +3232,9 @@ function CreateTaskSheet({
         interceptRules: interceptRules
           .map((r) => ({ ...r, pattern: r.pattern.trim() }))
           .filter((r) => r.pattern !== ""),
+        credentials: credentials
+          .map((c) => ({ ...c, domain: c.domain.trim(), username: c.username.trim(), note: (c.note ?? "").trim() }))
+          .filter((c) => c.domain !== "" || c.username !== "" || c.password !== "" || (c.note ?? "") !== ""),
       });
       toast.success(created.run_window_status === "scheduled" ? "定时任务已创建，等待自动启动" : "任务已创建");
       setName("");
@@ -3247,6 +3256,7 @@ function CreateTaskSheet({
       setSeedFirstIntent(false);
       setCoverageEnabled(true);
       setInterceptRules([]);
+      setCredentials([]);
       setUploadCount(0);
       draftIdRef.current = "";
       setOpen(false);
@@ -3407,6 +3417,14 @@ function CreateTaskSheet({
               </FieldDescription>
             </Field>
             <Field>
+              <FieldLabel htmlFor="task-credentials">任务测试账号（凭据，可选）</FieldLabel>
+              <TaskCredentialsEditor value={credentials} onChange={setCredentials} />
+              <FieldDescription>
+                仅属于本任务，供 agent 做认证测试时复用；密码留空表示该账号由 agent
+                在目标系统注册后回填。密码在库内加密存储，创建后在任务凭据页签按明文展示。任一凭据不合法（缺少目标域/用户名或提交掩码）时整单拒绝创建。
+              </FieldDescription>
+            </Field>
+            <Field>
               <FieldLabel htmlFor="llm-profiles">LLM 配置链</FieldLabel>
               <TaskLLMProfileChain
                 profiles={profiles}
@@ -3421,7 +3439,8 @@ function CreateTaskSheet({
             <FieldSet className="gap-3">
               <FieldLegend variant="label">红队专项</FieldLegend>
               <FieldDescription className="text-destructive">
-                勾选后会按所选来源进行被动发现，可能消耗供应商查询额度与 LLM Token。创建时确认一次授权范围；范围内归属明确的资产自动进入测试，归属存疑的高价值候选由人工复核。
+                勾选后会按所选来源进行被动发现，可能消耗供应商查询额度与 LLM
+                Token。创建时确认一次授权范围；范围内归属明确的资产自动进入测试，归属存疑的高价值候选由人工复核。
               </FieldDescription>
               <label htmlFor="task-redteam-special" className="flex items-center gap-2 text-sm">
                 <Checkbox
@@ -3450,7 +3469,8 @@ function CreateTaskSheet({
                       className="font-mono text-sm"
                     />
                     <FieldDescription>
-                      每行一项，仅填写已获授权的域名、IP 或 CIDR。范围必须覆盖描述或目标中的起始域名/IP；CDN、WAF 和共享入口地址只作为关联信息。
+                      每行一项，仅填写已获授权的域名、IP 或 CIDR。范围必须覆盖描述或目标中的起始域名/IP；CDN、WAF
+                      和共享入口地址只作为关联信息。
                     </FieldDescription>
                   </div>
                   <label htmlFor="task-cyberspace-authorization-confirmed" className="flex items-start gap-2 text-sm">
@@ -3461,7 +3481,8 @@ function CreateTaskSheet({
                       onCheckedChange={(checked) => setCyberspaceAuthorizationConfirmed(checked === true)}
                     />
                     <span>
-                      我确认以上范围已获授权，允许 ARTEX-Pro 自动测试范围内归属明确的资产；归属证据不足的疑似资产需人工确认。
+                      我确认以上范围已获授权，允许 ARTEX-Pro
+                      自动测试范围内归属明确的资产；归属证据不足的疑似资产需人工确认。
                     </span>
                   </label>
                 </div>

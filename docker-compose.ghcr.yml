@@ -1,0 +1,26 @@
+# GHCR overlay：镜像来自仓库分发时使用（可选）。
+services:
+  artex:
+    image: ghcr.io/wpsec/artex-pro:${ARTEX_TAG:-latest}
+    networks:
+      - default
+      - runner-net
+      # Traffic capture in sandbox mode: the chained task egress proxies reach
+      # the recording proxy (:8788) here, on an internal network of its own.
+      # The panel stays off egress-net, where every task proxy and any
+      # container an operator attaches would reach :8787 and :8788.
+      - capture-net
+  artex-runner:
+    image: ${ARTEX_RUNNER_IMAGE:-artex-runner:local}
+    networks:
+      - runner-net
+    environment:
+      ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}
+      ARTEX_WORKER_MEMORY_MIB: ${ARTEX_WORKER_MEMORY_MIB:-}
+
+networks:
+  # 与基础文件同名合并；internal: true 是两条内部网络的安全边界。
+  runner-net:
+    internal: true
+  capture-net:
+    internal: true

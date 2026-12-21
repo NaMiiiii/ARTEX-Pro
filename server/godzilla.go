@@ -1,6 +1,6 @@
 package server
 
-// 安全管理 → webshell管理：哥斯拉有状态连接代理层。
+// 安全管理 → 内网作战：哥斯拉有状态连接代理层。
 // worker 仅回环监听；本文件负责鉴权（requireAuth 统一施加）、任务与资产范围校验、
 // 会话注册与归属校验、产物落盘、脱敏审计，并向 agent 暴露同级的 GodzillaBridge。
 
@@ -291,6 +291,7 @@ type gzGenerateResponse struct {
 	ContentBase64 string `json:"contentBase64,omitempty"`
 	ArtifactID    string `json:"artifactId,omitempty"`
 	DownloadURL   string `json:"downloadUrl,omitempty"`
+	SHA256        string `json:"sha256,omitempty"`
 }
 
 type gzSessionOpenRequest struct {
@@ -450,6 +451,7 @@ func (s *Server) gzDoGenerate(ctx context.Context, taskID int64, req gzGenerateR
 	}
 	_ = os.WriteFile(target+".meta", []byte(name), 0o640)
 	resp.ArtifactID = id
+	resp.SHA256 = hex.EncodeToString(sum[:])
 	resp.DownloadURL = "/api/security/godzilla/artifacts/" + id + "?taskId=" + strconv.FormatInt(taskID, 10)
 	gzAudit(taskID, "generate", "", req.Payload+"/"+req.Cryption, http.StatusOK)
 	return &resp, nil
@@ -488,26 +490,39 @@ func (s *Server) gzSessionOpen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+// gzSessionList 列出内网作战活跃会话（操作员 owner=ui 与 agent 自主建立 owner=agent 均展示，
+// 由 owner 字段区分来源）。
+// taskId 缺省（或 all / 0）时返回全部任务的会话；显式指定时校验任务归属后只返回该任务。
 func (s *Server) gzSessionList(w http.ResponseWriter, r *http.Request) {
-	taskID, err := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("taskId")), 10, 64)
-	if err != nil || taskID <= 0 {
-		writeErr(w, http.StatusBadRequest, "缺少 taskId")
-		return
-	}
-	if !gzTaskExists(s, taskID) {
-		writeErr(w, http.StatusForbidden, "无权访问该任务")
-		return
+	raw := strings.TrimSpace(r.URL.Query().Get("taskId"))
+	listAll := raw == "" || strings.EqualFold(raw, "all") || raw == "0"
+	var taskID int64
+	if !listAll {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || v <= 0 {
+			writeErr(w, http.StatusBadRequest, "缺少 taskId")
+			return
+		}
+		if !gzTaskExists(s, v) {
+			writeErr(w, http.StatusForbidden, "无权访问该任务")
+			return
+		}
+		taskID = v
 	}
 	gzSessions.RLock()
 	items := make([]map[string]any, 0)
 	for _, m := range gzSessions.items {
-		if m.Owner != gzOwnerUI || m.TaskID != taskID {
+		if m.Owner != gzOwnerUI && m.Owner != gzOwnerAgent {
+			continue
+		}
+		if !listAll && m.TaskID != taskID {
 			continue
 		}
 		items = append(items, map[string]any{
 			"sessionId": m.ID, "taskId": strconv.FormatInt(m.TaskID, 10),
 			"assetId": m.AssetID, "targetUrl": m.TargetURL,
 			"payload": m.Payload, "cryption": m.Cryption,
+			"owner":     m.Owner,
 			"createdAt": m.CreatedAt.Format(time.RFC3339),
 		})
 	}
@@ -897,7 +912,8 @@ func (s *Server) gzAuthorizeSession(r *http.Request, method string) (gzSessionMe
 	if !ok {
 		return gzSessionMeta{}, gzNotFound("会话不存在或已回收")
 	}
-	if meta.Owner != gzOwnerUI || method == "" {
+	// 操作员页面可操作本任务下 UI 自建会话与 agent 自主建立的会话（agent 会话同样归属该任务）。
+	if (meta.Owner != gzOwnerUI && meta.Owner != gzOwnerAgent) || method == "" {
 		return gzSessionMeta{}, gzForbidden("无权访问该会话")
 	}
 	if q := strings.TrimSpace(r.URL.Query().Get("taskId")); q != "" {
@@ -1142,6 +1158,30 @@ func gzAudit(taskID int64, op, sessionID, combo string, status int) {
 // ---------- Agent Bridge 实现 ----------
 
 type godzillaBridgeImpl struct{ s *Server }
+
+// Generate 为 agent 生成普通 webshell 文件内容（只生成不投递），复用 HTTP 生成接口同一校验/落盘/审计。
+func (b *godzillaBridgeImpl) Generate(ctx context.Context, taskID int64, in agent.GodzillaGenerateInput) (*agent.GodzillaGenerateOutput, error) {
+	if taskID <= 0 || !gzTaskExists(b.s, taskID) {
+		return nil, gzForbidden("无权访问该任务")
+	}
+	resp, err := b.s.gzDoGenerate(ctx, taskID, gzGenerateRequest{
+		TaskID: strconv.FormatInt(taskID, 10), Payload: in.Payload, Cryption: in.Cryption,
+		Pass: in.Pass, SecretKey: in.SecretKey, Suffix: in.Suffix, C2ProfileName: in.C2ProfileName,
+	})
+	if err != nil {
+		return nil, err
+	}
+	artifactPath := ""
+	if resp.ArtifactID != "" {
+		artifactPath = filepath.Join(gzTaskArtifactDir(b.s.m.dir, taskID), resp.ArtifactID+"."+gzSafeExt(resp.Suffix))
+	}
+	return &agent.GodzillaGenerateOutput{
+		Format: resp.Format, Payload: resp.Payload, Cryption: resp.Cryption, Bytes: resp.Bytes,
+		Filename: resp.Filename, Suffix: resp.Suffix, ContentBase64: resp.ContentBase64,
+		ArtifactID: resp.ArtifactID, DownloadURL: resp.DownloadURL,
+		ArtifactPath: artifactPath, SHA256: resp.SHA256,
+	}, nil
+}
 
 func (b *godzillaBridgeImpl) SessionOpen(ctx context.Context, taskID int64,
 	in agent.GodzillaSessionOpenInput, targetURL string, assetID int64, agentAuthorized bool) (*agent.GodzillaSessionOutput, error) {

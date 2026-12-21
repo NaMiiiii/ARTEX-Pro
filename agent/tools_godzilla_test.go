@@ -25,6 +25,16 @@ type mockGodzillaBridge struct {
 	pluginErr     error
 }
 
+func (m *mockGodzillaBridge) Generate(ctx context.Context, taskID int64, in GodzillaGenerateInput) (*GodzillaGenerateOutput, error) {
+	out := &GodzillaGenerateOutput{Format: "JSP", Payload: in.Payload, Cryption: in.Cryption, Bytes: 2606,
+		Filename: "shell.jsp", Suffix: "jsp", ContentBase64: "JA=="}
+	if in.Pass == "artifact" {
+		out.ArtifactPath = "/app/data/tasks/42/godzilla/deadbeef.jsp"
+		out.SHA256 = "deadbeef"
+	}
+	return out, nil
+}
+
 func (m *mockGodzillaBridge) SessionOpen(ctx context.Context, taskID int64, in GodzillaSessionOpenInput,
 	targetURL string, assetID int64, agentAuthorized bool) (*GodzillaSessionOutput, error) {
 	m.openCalled++
@@ -92,14 +102,28 @@ func mustCallGodzilla(t *testing.T, tool actool.CoreTool, ctx context.Context, i
 	return res
 }
 
-func TestGodzillaSessionOpenRequiresRedTeamContext(t *testing.T) {
+func TestGodzillaSessionOpenDirectRequiresAssetOrTarget(t *testing.T) {
 	withGodzillaBridge(t, &mockGodzillaBridge{})
 	ts := NewToolSet(nil, "worker")
 	ts.SetTaskID(42)
+	ts.as = &db.AssetStore{}
 	out := resultText(mustCallGodzilla(t, ts.godzillaSessionOpen(), context.Background(),
 		`{"pass":"p","secret_key":"k","payload":"JavaDynamicPayload","cryption":"JAVA_AES_BASE64"}`))
-	if !strings.Contains(out, "红队专项") {
-		t.Fatalf("应提示授权门槛: %s", out)
+	if !strings.Contains(out, "asset_id") {
+		t.Fatalf("非沙箱直连必须要求 asset_id 或 target: %s", out)
+	}
+}
+
+func TestGodzillaSessionOpenSandboxRequiresRedTeamTarget(t *testing.T) {
+	withGodzillaBridge(t, &mockGodzillaBridge{})
+	ts := NewToolSet(nil, "worker")
+	ts.SetTaskID(42)
+	ts.as = &db.AssetStore{}
+	ctx := WithRunInfo(context.Background(), RunInfo{NetworkRestricted: true, EgressProxy: "http://127.0.0.1:43111"})
+	out := resultText(mustCallGodzilla(t, ts.godzillaSessionOpen(), ctx,
+		`{"pass":"p","secret_key":"k","payload":"JavaDynamicPayload","cryption":"JAVA_AES_BASE64"}`))
+	if !strings.Contains(out, "完整资产测试模式") {
+		t.Fatalf("沙箱内仍应校验红队授权模式: %s", out)
 	}
 }
 
@@ -148,5 +172,39 @@ func TestGodzillaPluginsDisabled(t *testing.T) {
 		`{"session_id":"gz-mock","op":"invoke","name":"EvalCode"}`))
 	if !strings.Contains(out, "插件未启用") {
 		t.Fatalf("应返回插件禁用语义: %s", out)
+	}
+}
+
+func TestGodzillaGenerateOmitsBase64WhenArtifactPersisted(t *testing.T) {
+	withGodzillaBridge(t, &mockGodzillaBridge{})
+	ts := NewToolSet(nil, "worker")
+	ts.SetTaskID(42)
+	out := resultText(mustCallGodzilla(t, ts.godzillaGenerate(), context.Background(),
+		`{"payload":"JavaDynamicPayload","cryption":"JAVA_AES_BASE64","pass":"artifact","secret_key":"k","suffix":"jsp"}`))
+	if !strings.Contains(out, "/app/data/tasks/42/godzilla/deadbeef.jsp") || !strings.Contains(out, "artifact_path") {
+		t.Fatalf("生成结果应返回 artifact_path: %s", out)
+	}
+	if strings.Contains(out, "content_base64") {
+		t.Fatalf("已落盘时不应返回 content_base64: %s", out)
+	}
+}
+
+func TestParseGodzillaTargetPreservesPathAndQuery(t *testing.T) {
+	host, scheme, port, target, err := parseGodzillaTarget("http://example.com:18081/uploads/shell.jsp?x=1")
+	if err != nil {
+		t.Fatalf("parseGodzillaTarget error: %v", err)
+	}
+	if host != "example.com" || scheme != "http" || port != 18081 {
+		t.Fatalf("unexpected host/scheme/port: %s %s %d", host, scheme, port)
+	}
+	if target != "http://example.com:18081/uploads/shell.jsp?x=1" {
+		t.Fatalf("target 丢失路径: %q", target)
+	}
+	_, _, _, root, err := parseGodzillaTarget("https://example.com")
+	if err != nil || root != "https://example.com/" {
+		t.Fatalf("根路径规整异常: %q %v", root, err)
+	}
+	if _, _, _, _, err := parseGodzillaTarget("http://user:p@example.com/"); err == nil {
+		t.Fatalf("带凭据 URL 应被拒绝")
 	}
 }

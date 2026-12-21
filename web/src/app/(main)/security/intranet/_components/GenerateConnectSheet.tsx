@@ -19,6 +19,8 @@ type Props = {
   onOpenChange: (v: boolean) => void;
   options: GodzillaOptions | null;
   taskId: string;
+  /** 当前任务上下文展示名（全部任务视图下为激活任务） */
+  taskLabel?: string;
   records: GodzillaRecord[];
   onSessionEstablished: (sessionId: string, connected: boolean) => void;
 };
@@ -42,7 +44,15 @@ const randomKey = (len: number) => {
   return out;
 };
 
-export function GenerateConnectSheet({ open, onOpenChange, options, taskId, records, onSessionEstablished }: Props) {
+export function GenerateConnectSheet({
+  open,
+  onOpenChange,
+  options,
+  taskId,
+  taskLabel,
+  records,
+  onSessionEstablished,
+}: Props) {
   const [tab, setTab] = React.useState("generate");
   const [worker, setWorker] = React.useState<"ok" | "unavailable">("unavailable");
   const [assets, setAssets] = React.useState<
@@ -203,6 +213,7 @@ export function GenerateConnectSheet({ open, onOpenChange, options, taskId, reco
           <DialogTitle>Webshell 通道</DialogTitle>
           <DialogDescription>
             生成与连接均复用哥斯拉能力；连接必须选择任务授权范围内的资产，目标 URL 由服务端解析。
+            {taskLabel ? ` 当前任务：${taskLabel}。` : ""}
           </DialogDescription>
         </DialogHeader>
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">

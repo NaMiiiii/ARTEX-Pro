@@ -34,6 +34,10 @@ services:
       ARTEX_LLM_PROXY: ${ARTEX_LLM_PROXY:-}
       ARTEX_ZAP_ENABLED: ${ARTEX_ZAP_ENABLED:-true}
       ARTEX_BUNDLED_MCP_DEFAULTS: ${ARTEX_BUNDLED_MCP_DEFAULTS:-true}
+      # 会话任务沙箱（可选，默认空 = 原行为）。设为 required 并配置 token 后启用。
+      ARTEX_SANDBOX: ${ARTEX_SANDBOX:-}
+      ARTEX_RUNNER_URL: ${ARTEX_RUNNER_URL:-http://artex-runner:8789}
+      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:-}
     ports:
       - "8787:8787"
       - "127.0.0.1:8788:8788"
@@ -46,5 +50,44 @@ services:
       - ./skills:/app/skills
     restart: unless-stopped
 
+  # 会话任务沙箱 runner（可选，默认不启动）：docker compose --profile sandbox up -d
+  # 仅新增服务/网络/卷；既有 artex/postgres 服务定义保持原样。面板在设置
+  # ARTEX_SANDBOX=required 与 ARTEX_RUNNER_TOKEN 后经默认网络访问 artex-runner:8789。
+  artex-runner:
+    profiles: ["sandbox"]
+    image: ${ARTEX_RUNNER_IMAGE:-artex-runner:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.runner
+    environment:
+      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:-}
+      ARTEX_RUNNER_ADDR: ":8789"
+      ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
+      ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
+      ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}
+      ARTEX_WORKER_MEMORY_MIB: ${ARTEX_WORKER_MEMORY_MIB:-}
+      ARTEX_SKILLS_ROOT: /app/skills
+      # 流量录制链（可选）：面板开启流量捕获时，任务 egress 代理经 capture-net
+      # 转发到面板录制代理；未设置则沙箱内流量不录制（不影响原有抓包）。
+      # 例：ARTEX_CAPTURE_UPSTREAM=artex:<面板录制代理端口>，并启用 sandbox overlay
+      # （docker-compose.sandbox.yml）把 artex 接入 capture-net。
+      ARTEX_CAPTURE_UPSTREAM: ${ARTEX_CAPTURE_UPSTREAM:-}
+      DOCKER_SOCK: /var/run/docker.sock
+    volumes:
+      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - ./data/tasks:/app/data/tasks
+      - ./data/egress-audit:/app/data/egress-audit
+      - ./skills:/app/skills:ro
+    networks:
+      - default
+      - runner-net
+    restart: unless-stopped
+
 volumes:
   pgdata:
+
+networks:
+  runner-net:
+    internal: true
+  capture-net:
+    internal: true

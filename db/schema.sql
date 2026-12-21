@@ -1554,7 +1554,7 @@ CREATE INDEX IF NOT EXISTS idx_notification_deliveries_channel
     ON notification_deliveries(channel_id, id DESC);
 
 -- ------------------------------------------------------------------
--- 安全管理 → webshell管理：哥斯拉连接记录。
+-- 安全管理 → 内网作战：哥斯拉连接记录。
 -- 成功建会话自动保存（按 task+url+pass+payload+cryption 唯一去重，重复连接只
 -- 更新 updated_at）；支持备注编辑、删除与一键重连。pass/secret_key 落库用于
 -- 重连（对齐哥斯拉 GUI 行为）；列表接口一律不回显凭据，重连由服务端取用。
@@ -1612,3 +1612,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_security_skills_name
     ON security_skills(name);
 CREATE INDEX IF NOT EXISTS idx_security_skills_updated
     ON security_skills(updated_at DESC);
+
+-- ============================================================
+-- 任务级测试凭据（测试账号库）：用户声明（source=user，密码可空表示「agent 注册后回填」）
+-- 与 agent 自主登记（source=agent，必须带密码）。密码以 AES-256-GCM 静态加密存储
+-- （enc:v1: 前缀，AAD=task_credentials.password），HTTP 接口只回显掩码。
+-- 字段与约束与 ARTEX-main 对齐，便于能力回流。
+-- ============================================================
+CREATE TABLE IF NOT EXISTS task_credentials (
+    id         BIGSERIAL PRIMARY KEY,
+    task_id    BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    domain     TEXT NOT NULL,
+    username   TEXT NOT NULL,
+    password   TEXT NOT NULL DEFAULT '',
+    source     TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','agent')),
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (task_id, domain, username)
+);
+CREATE INDEX IF NOT EXISTS idx_task_credentials_task
+    ON task_credentials(task_id, updated_at DESC);

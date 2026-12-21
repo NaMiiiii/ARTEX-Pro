@@ -22,6 +22,7 @@ const godzillaMaxInline = 64 * 1024
 // 通过 TaskCyberspaceExecutionTargetMatch 校验的 target，不接受任意 Url。
 type GodzillaSessionOpenInput struct {
 	Profile        int    `json:"profile,omitempty"`
+	AssetID        int64  `json:"asset_id,omitempty"`
 	Target         string `json:"target,omitempty"`
 	Pass           string `json:"pass"`
 	SecretKey      string `json:"secret_key"`
@@ -41,6 +42,31 @@ type GodzillaSessionOutput struct {
 	Payload    string `json:"payload,omitempty"`
 	Cryption   string `json:"cryption,omitempty"`
 	Target     string `json:"target,omitempty"`
+}
+
+// GodzillaGenerateInput 对应普通 webshell 生成（只生成，不连接、不投递）。
+type GodzillaGenerateInput struct {
+	Payload       string `json:"payload"`
+	Cryption      string `json:"cryption"`
+	Pass          string `json:"pass"`
+	SecretKey     string `json:"secret_key"`
+	Suffix        string `json:"suffix,omitempty"`
+	C2ProfileName string `json:"c2_profile_name,omitempty"`
+}
+
+// GodzillaGenerateOutput 是生成结果：服务端已把载荷落盘，ArtifactPath 为沙箱内可直接上传的绝对路径。
+type GodzillaGenerateOutput struct {
+	Format        string `json:"format"`
+	Payload       string `json:"payload,omitempty"`
+	Cryption      string `json:"cryption,omitempty"`
+	Bytes         int    `json:"bytes"`
+	Filename      string `json:"filename,omitempty"`
+	Suffix        string `json:"suffix,omitempty"`
+	ContentBase64 string `json:"content_base64,omitempty"`
+	ArtifactID    string `json:"artifact_id,omitempty"`
+	DownloadURL   string `json:"download_url,omitempty"`
+	ArtifactPath  string `json:"artifact_path,omitempty"`
+	SHA256        string `json:"sha256,omitempty"`
 }
 
 // GodzillaFilesInput 对应文件列表/读取/写入/删除/建目录/移动。
@@ -67,6 +93,8 @@ type GodzillaPluginsInput struct {
 
 // GodzillaBridge 由 server 包实现，复用 HTTP API 同款会话注册表、资产边界、超时与审计。
 type GodzillaBridge interface {
+	// Generate 生成普通 webshell 文件内容（只生成，不连接目标、不投递）。
+	Generate(ctx context.Context, taskID int64, in GodzillaGenerateInput) (*GodzillaGenerateOutput, error)
 	SessionOpen(ctx context.Context, taskID int64, in GodzillaSessionOpenInput, targetURL string, assetID int64, agentAuthorized bool) (*GodzillaSessionOutput, error)
 	SessionClose(ctx context.Context, taskID int64, sessionID string) (bool, error)
 	Files(ctx context.Context, taskID int64, sessionID string, in GodzillaFilesInput) (map[string]any, error)
@@ -83,12 +111,53 @@ var godzillaBridge GodzillaBridge
 // SetGodzillaBridge 在 server 初始化时注入实现。
 func SetGodzillaBridge(b GodzillaBridge) { godzillaBridge = b }
 
+func (t *ToolSet) godzillaGenerate() actool.CoreTool {
+	return writeTool("godzilla_generate",
+		"生成哥斯拉普通 webshell 文件并落盘（仅生成，不连接目标、不投递）。返回 artifact_path（沙箱内可直接 curl -F 上传的绝对路径）、sha256、bytes 与后缀；不要手工转写 Base64（模型抄写长 Base64 极易引入字符错误，导致 JSP 编译失败或会话初始化失败）。上传后用 godzilla_session_open 按相同 pass/secret_key/payload/cryption 建立会话，会话会出现在安全管理→内网作战。Java 常用 payload=JavaDynamicPayload、cryption=JAVA_AES_BASE64。仅限当前已授权任务。",
+		obj(map[string]any{
+			"payload":         str("载荷类型：JavaDynamicPayload/PhpDynamicPayload/AspDynamicPayload/CSharpDynamicPayload/CPayload"),
+			"cryption":        str("加密器名称：Java 常用 JAVA_AES_BASE64，其它如 JAVA_AES_RAW、PHP_XOR_BASE64、ASP_XOR_BASE64 等"),
+			"pass":            str("连接密码（须与 godzilla_session_open 一致）"),
+			"secret_key":      str("连接密钥（须与 godzilla_session_open 一致）"),
+			"suffix":          str("可选输出后缀，如 jsp/php/aspx"),
+			"c2_profile_name": str("可选：C2 加密器使用的 profile 名称，默认 ARTEX_DEFAULT"),
+		}, "payload", "cryption", "pass", "secret_key"),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var input GodzillaGenerateInput
+			if err := json.Unmarshal(in, &input); err != nil {
+				return actool.Errorf("godzilla_generate 参数无效：" + err.Error()), nil
+			}
+			if input.Pass == "" || input.SecretKey == "" || input.Payload == "" || input.Cryption == "" {
+				return actool.Errorf("pass、secret_key、payload、cryption 必填"), nil
+			}
+			if t.taskID <= 0 {
+				return actool.Errorf("godzilla_generate 需要在任务上下文中执行"), nil
+			}
+			if godzillaBridge == nil {
+				return actool.Errorf("godzilla_generate 当前不可用（会话服务未装配）"), nil
+			}
+			out, err := godzillaBridge.Generate(ctx, t.taskID, input)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			if out.ArtifactPath != "" {
+				// 已落盘为沙箱可读文件：省略 Base64，避免模型转写引入字符错误。
+				out.ContentBase64 = ""
+			} else if len(out.ContentBase64) > godzillaMaxInline*2 {
+				out.ContentBase64 = ""
+				out.Format = fmt.Sprintf("%s；载荷过大且未落盘（bytes=%d）", out.Format, out.Bytes)
+			}
+			return jsonResult(out)
+		})
+}
+
 func (t *ToolSet) godzillaSessionOpen() actool.CoreTool {
 	return writeTool("godzilla_session_open",
-		"在当前已授权红队专项的目标上建立哥斯拉 webshell 会话。approved-services 模式必须传 profile，full-asset 模式必须传已授权 target；会话绑定当前任务，凭据不写入 trace。仅限当前已授权任务的目标。",
+		"在当前任务已授权的资产上建立哥斯拉 webshell 会话。内网作战由服务端 worker 直接执行，不经沙箱：直连模式请传 asset_id（任务内资产 ID，推荐，目标 URL 由服务端解析）或 target（主机须命中任务资产范围）。受限沙箱内的红队专项仍支持 profile/target 授权模式。会话绑定当前任务，凭据不写入 trace。仅限当前已授权任务的目标。",
 		obj(map[string]any{
-			"profile":         intp("仅批准服务模式使用的服务画像编号，从 1 开始"),
-			"target":          str("完整资产测试模式的 HTTP(S) URL；仅允许当前任务已确认资产"),
+			"profile":         intp("仅沙箱红队专项的批准服务模式使用的服务画像编号，从 1 开始"),
+			"asset_id":        intp("直连模式的目标资产 ID（当前任务授权范围内，推荐）；与 target 二选一"),
+			"target":          str("直连模式或完整资产模式的 HTTP(S) URL（直连时主机须命中任务资产范围，完整资产模式仅允许当前任务已确认资产）"),
 			"pass":            str("webshell 连接密码"),
 			"secret_key":      str("webshell 连接密钥"),
 			"payload":         str("载荷类型：JavaDynamicPayload/PhpDynamicPayload/AspDynamicPayload/CSharpDynamicPayload/CPayload"),
@@ -303,8 +372,9 @@ func (t *ToolSet) godzillaRecordConnect() actool.CoreTool {
 
 func (t *ToolSet) godzillaTarget(ctx context.Context, input GodzillaSessionOpenInput) (string, int64, bool, error) {
 	run := RunInfoFrom(ctx)
-	if !run.NetworkRestricted || run.EgressProxy == "" || t.taskID <= 0 || t.as == nil {
-		return "", 0, false, fmt.Errorf("godzilla_session_open 仅能在已确认授权范围的红队专项中执行")
+	sandboxed := run.NetworkRestricted && run.EgressProxy != ""
+	if t.taskID <= 0 || t.as == nil {
+		return "", 0, false, fmt.Errorf("godzilla_session_open 需要在已授权任务上下文中执行")
 	}
 	timeout := input.TimeoutSeconds
 	if timeout == 0 {
@@ -313,46 +383,113 @@ func (t *ToolSet) godzillaTarget(ctx context.Context, input GodzillaSessionOpenI
 	if timeout < 1 || timeout > 120 {
 		return "", 0, false, fmt.Errorf("timeout_seconds 必须为 1-120")
 	}
-	if len(t.approvedServices) > 0 {
-		if input.Profile < 1 || input.Profile > len(t.approvedServices) || strings.TrimSpace(input.Target) != "" {
-			return "", 0, false, fmt.Errorf("仅批准服务模式必须指定 profile，且不能指定 target")
+	// 受限沙箱内运行（egress 代理白名单）时保持原红队专项授权校验。
+	if sandboxed {
+		if len(t.approvedServices) > 0 {
+			if input.Profile < 1 || input.Profile > len(t.approvedServices) || strings.TrimSpace(input.Target) != "" || input.AssetID != 0 {
+				return "", 0, false, fmt.Errorf("仅批准服务模式必须指定 profile，且不能指定 target/asset_id")
+			}
+			service := t.approvedServices[input.Profile-1]
+			if service.Scheme != "http" && service.Scheme != "https" {
+				return "", 0, false, fmt.Errorf("已批准服务不是 HTTP(S)")
+			}
+			if service.ConnectAddress != "" || service.HTTPHost != "" || service.TLSMode == "explicit" || service.TLSMode == "none" || (service.Scheme == "https" && service.AllowInsecureTLS) {
+				return "", 0, false, fmt.Errorf("该服务使用非标准连接画像，godzilla 会话无法保留 Host/SNI 语义")
+			}
+			return wafw00fURL(service.Scheme, service.Host, service.Port), 0, true, nil
 		}
-		service := t.approvedServices[input.Profile-1]
-		if service.Scheme != "http" && service.Scheme != "https" {
-			return "", 0, false, fmt.Errorf("已批准服务不是 HTTP(S)")
+		if input.Profile != 0 || strings.TrimSpace(input.Target) == "" {
+			return "", 0, false, fmt.Errorf("完整资产测试模式必须指定已授权 HTTP(S) target")
 		}
-		if service.ConnectAddress != "" || service.HTTPHost != "" || service.TLSMode == "explicit" || service.TLSMode == "none" || (service.Scheme == "https" && service.AllowInsecureTLS) {
-			return "", 0, false, fmt.Errorf("该服务使用非标准连接画像，godzilla 会话无法保留 Host/SNI 语义")
+		host, _, _, targetURL, err := parseGodzillaTarget(input.Target)
+		if err != nil {
+			return "", 0, false, err
 		}
-		return wafw00fURL(service.Scheme, service.Host, service.Port), 0, true, nil
+		authorized, reason, err := t.as.TaskCyberspaceExecutionTargetMatch(ctx, t.taskID, host)
+		if err != nil {
+			return "", 0, false, fmt.Errorf("检查 godzilla 目标授权失败：%w", err)
+		}
+		if !authorized {
+			return "", 0, false, fmt.Errorf("target 不在已确认授权范围：%s", reason)
+		}
+		return targetURL, 0, true, nil
 	}
-	if input.Profile != 0 || strings.TrimSpace(input.Target) == "" {
-		return "", 0, false, fmt.Errorf("完整资产测试模式必须指定已授权 HTTP(S) target")
+	// 非沙箱直连：内网作战由服务端 worker 执行，不受沙箱网络限制；
+	// 按任务已授权资产范围放行（asset_id 由服务端解析 URL，或 target 主机命中任务资产）。
+	if input.Profile != 0 {
+		return "", 0, false, fmt.Errorf("直连模式不能指定 profile，请使用 asset_id 或 target")
 	}
-	parsed, err := url.Parse(strings.TrimSpace(input.Target))
+	if input.AssetID > 0 {
+		assets, err := t.as.GetByIDsInScope(t.taskID, []int64{input.AssetID})
+		if err != nil {
+			return "", 0, false, fmt.Errorf("检查资产授权失败：%w", err)
+		}
+		hit := false
+		for _, a := range assets {
+			if a != nil && a.ID == input.AssetID {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			return "", 0, false, fmt.Errorf("asset_id 不在当前任务授权范围内")
+		}
+		// target 留空，由服务端按资产解析目标 URL（与操作员页面同一路径）。
+		return "", input.AssetID, true, nil
+	}
+	if strings.TrimSpace(input.Target) == "" {
+		return "", 0, false, fmt.Errorf("必须提供 asset_id（任务资产）或已授权的 HTTP(S) target")
+	}
+	host, _, _, targetURL, err := parseGodzillaTarget(input.Target)
+	if err != nil {
+		return "", 0, false, err
+	}
+	hosts, err := t.as.HostsByTask(t.taskID)
+	if err != nil {
+		return "", 0, false, fmt.Errorf("检查 godzilla 目标授权失败：%w", err)
+	}
+	matched := false
+	for _, h := range hosts {
+		if strings.EqualFold(strings.TrimSpace(h), host) {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		return "", 0, false, fmt.Errorf("target 主机不在当前任务资产范围内：%s", host)
+	}
+	return targetURL, 0, true, nil
+}
+
+// parseGodzillaTarget 校验并规整 HTTP(S) 目标 URL，返回规整后的主机名、协议、端口，
+// 以及保留路径与查询串的完整目标 URL（上传类 webshell 通常位于 /uploads/xxx.jsp 等非根路径）。
+func parseGodzillaTarget(raw string) (host, scheme string, port int, targetURL string, err error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
-		return "", 0, false, fmt.Errorf("target 必须是无凭据的 HTTP(S) URL")
+		return "", "", 0, "", fmt.Errorf("target 必须是无凭据的 HTTP(S) URL")
 	}
-	host := parsed.Hostname()
+	host = parsed.Hostname()
 	if host == "" {
-		return "", 0, false, fmt.Errorf("target 缺少主机名")
+		return "", "", 0, "", fmt.Errorf("target 缺少主机名")
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		host = ip.String()
 	} else {
 		host = normalizeServiceHost(host)
 		if host == "" {
-			return "", 0, false, fmt.Errorf("target 主机名无效")
+			return "", "", 0, "", fmt.Errorf("target 主机名无效")
 		}
 	}
-	authorized, reason, err := t.as.TaskCyberspaceExecutionTargetMatch(ctx, t.taskID, host)
-	if err != nil {
-		return "", 0, false, fmt.Errorf("检查 godzilla 目标授权失败：%w", err)
+	scheme = parsed.Scheme
+	port = requestPort(parsed)
+	out := &url.URL{Scheme: scheme, Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: parsed.Path, RawQuery: parsed.RawQuery}
+	if out.Path == "" {
+		out.Path = "/"
 	}
-	if !authorized {
-		return "", 0, false, fmt.Errorf("target 不在已确认授权范围：%s", reason)
+	if (scheme == "http" && port == 80) || (scheme == "https" && port == 443) {
+		out.Host = host
 	}
-	return wafw00fURL(parsed.Scheme, host, requestPort(parsed)), 0, true, nil
+	return host, scheme, port, out.String(), nil
 }
 
 func truncateGodzillaStrings(in map[string]any) map[string]any {

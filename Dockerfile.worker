@@ -1,0 +1,42 @@
+# ARTEX-Pro 会话任务 worker 镜像（v2 / D3）。
+# FROM 面板镜像，只增加 tmux、ca-certificates 与 exec 入口程序；容器内默认 root，
+# 只读 rootfs（由 runner 设置）、cap_drop ALL + NET_RAW、no-new-privileges；
+# 任务目录以原绝对路径 /app/data/tasks/<id> 挂载为 rw，/app/skills 只读挂载，
+# 只接入每任务 internal 网络。不挂 docker.sock、/app/keys、/app/config.json。
+ARG BASE_IMAGE=ghcr.io/wpsec/artex-pro:latest
+
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS wrap-build
+WORKDIR /src
+ARG TARGETOS=linux
+ARG TARGETARCH
+COPY go.mod go.sum ./
+COPY landlock/ ./landlock/
+COPY internal/clihelp/ ./internal/clihelp/
+COPY internal/managementnet/ ./internal/managementnet/
+COPY cmd/artex-exec-wrap/ ./cmd/artex-exec-wrap/
+RUN set -eu; \
+    case "${TARGETARCH}" in amd64|arm64) ;; *) echo "TARGETARCH must be amd64 or arm64" >&2; exit 1 ;; esac; \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" \
+      -o /out/artex-exec-wrap ./cmd/artex-exec-wrap
+
+FROM ${BASE_IMAGE}
+ARG TARGETARCH
+USER root
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends tmux ca-certificates; \
+    rm -rf /var/lib/apt/lists/*; \
+    mkdir -p /app/data/tasks /root /tmp
+
+COPY --from=wrap-build /out/artex-exec-wrap /usr/local/bin/artex-exec-wrap
+RUN chmod 0755 /usr/local/bin/artex-exec-wrap
+
+# 面板默认 skill 目录在镜像内已存在（/app/skills）；运行时可由 runner 以只读方式
+# 挂载宿主同一目录覆盖。HOME=/root 与面板 root 行为一致。
+WORKDIR /root
+ENV HOME=/root LANG=C.UTF-8 TERM=xterm \
+    PYTHONPYCACHEPREFIX=/usr/local/lib/artex-pycache
+# 面板基础镜像带 ENTRYPOINT /app/start.sh；worker 必须清空它，否则 runner 只覆盖 Cmd
+# 时仍会从面板守护脚本启动。
+ENTRYPOINT []
+CMD ["/usr/local/bin/artex-exec-wrap", "--init"]

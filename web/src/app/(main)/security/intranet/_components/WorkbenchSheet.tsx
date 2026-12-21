@@ -2,17 +2,13 @@
 
 // 会话工作台：命令终端 / 文件管理 / 基础信息 / 数据库 / 插件。
 // 命令终端与文件管理按原版形态单独实现（WorkbenchTerminal / WorkbenchFiles）；
-// 基础信息/数据库/插件复用 webshell 页面板（X3：只 import 不修改）。
+// 基础信息/数据库/插件由本目录的 BasicsPanel / SQLPanel / PluginsPanel 提供。
 
 import * as React from "react";
 
 import { Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
-// webshell 页面板复用（X3 约束：不修改其文件，仅引用）
-import { BasicsPanel } from "@/app/(main)/security/webshell/_components/BasicsPanel";
-import { PluginsPanel } from "@/app/(main)/security/webshell/_components/PluginsPanel";
-import { SQLPanel } from "@/app/(main)/security/webshell/_components/SQLPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +24,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import type { GodzillaSession } from "@/lib/types";
 
+import { BasicsPanel } from "./BasicsPanel";
+import { PluginsPanel } from "./PluginsPanel";
+import { SQLPanel } from "./SQLPanel";
 import { WorkbenchFiles } from "./WorkbenchFiles";
 import { WorkbenchTerminal } from "./WorkbenchTerminal";
 
@@ -87,6 +86,9 @@ export function WorkbenchSheet({ session, taskId, recordId, onClose, onChanged }
           <DialogTitle className="flex flex-wrap items-center gap-2 font-mono text-base">
             <span className="truncate">{session?.targetUrl}</span>
             <Badge variant="outline" className="text-xs">
+              任务 #{session?.taskId ?? "—"}
+            </Badge>
+            <Badge variant="outline" className="text-xs">
               {session?.payload}
             </Badge>
             <Badge variant="outline" className="text-xs">
@@ -101,24 +103,26 @@ export function WorkbenchSheet({ session, taskId, recordId, onClose, onChanged }
             </Button>
           </DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue="exec" className="flex min-h-0 flex-1 flex-col">
+        {/* 默认打开「基础信息」：能否立即列出目标环境信息即代表 shell 已连接成功；
+            key 使切换会话时页签重置回基础信息 */}
+        <Tabs key={sessionId} defaultValue="basics" className="flex min-h-0 flex-1 flex-col">
           <TabsList className="shrink-0">
+            <TabsTrigger value="basics">基础信息</TabsTrigger>
             <TabsTrigger value="exec">命令终端</TabsTrigger>
             <TabsTrigger value="files">文件管理</TabsTrigger>
-            <TabsTrigger value="basics">基础信息</TabsTrigger>
             <TabsTrigger value="sql">数据库</TabsTrigger>
             <TabsTrigger value="plugins">插件</TabsTrigger>
           </TabsList>
-          {/* 终端/文件页签占满剩余高度（原版形态），不外层滚动；key 使会话切换时状态重置 */}
+          {/* 信息型页签内容滚动 */}
+          <TabsContent value="basics" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+            {sessionId ? <BasicsPanel key={sessionId} sessionId={sessionId} initialBasics={session?.basicsInfo} /> : null}
+          </TabsContent>
+          {/* 终端/文件页签占满剩余高度（原版形态），不外层滚动 */}
           <TabsContent value="exec" className="mt-3 flex min-h-0 flex-1 flex-col">
             {sessionId ? <WorkbenchTerminal key={sessionId} sessionId={sessionId} /> : null}
           </TabsContent>
           <TabsContent value="files" className="mt-3 flex min-h-0 flex-1 flex-col">
             {sessionId ? <WorkbenchFiles key={sessionId} sessionId={sessionId} taskId={taskId} /> : null}
-          </TabsContent>
-          {/* 信息型页签内容滚动 */}
-          <TabsContent value="basics" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
-            {sessionId ? <BasicsPanel sessionId={sessionId} initialBasics={session?.basicsInfo} /> : null}
           </TabsContent>
           <TabsContent value="sql" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
             {sessionId ? <SQLPanel sessionId={sessionId} /> : null}

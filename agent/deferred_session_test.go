@@ -71,7 +71,7 @@ func TestSkillGatedMCPCallThroughSession(t *testing.T) {
 		}, func() {}
 	}
 	t.Cleanup(func() { ToolAugment = previousAugment })
-	tools, def, cleanup := AugmentTools(context.Background(), "mainagent", nil)
+	tools, def, cleanup := AugmentTools(context.Background(), "mainagent", nil, nil)
 	t.Cleanup(cleanup)
 
 	turns := [][]llm.StreamEvent{

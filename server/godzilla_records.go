@@ -1,6 +1,6 @@
 package server
 
-// 安全管理 → webshell管理：哥斯拉连接记录。
+// 安全管理 → 内网作战：哥斯拉连接记录。
 // 成功建会话自动 upsert（gzDoSessionOpen 成功返回后统一调用，UI 与 agent 同源）；
 // 列表/编辑/删除/重连。凭据只在服务端内存中流转：列表响应不含凭据，
 // 重连从 db 取存储凭据直接建会话，与哥斯拉 GUI 的 shell 记录语义一致。
@@ -13,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/wpsec/ARTEX-local/db"
@@ -54,22 +55,38 @@ func recordGodzillaSession(ctx context.Context, s *Server, taskID, assetID int64
 	}()
 }
 
+// gzRecordList 列出连接记录。taskId 缺省（或 all / 0）时返回全部任务的记录；
+// 显式指定时校验任务归属后只返回该任务。
 func (s *Server) gzRecordList(w http.ResponseWriter, r *http.Request) {
-	taskID, err := gzTaskID(r.URL.Query().Get("taskId"))
-	if err != nil {
-		writeErr(w, gzErrorStatus(err), gzPublicError(err))
-		return
-	}
-	if !gzTaskExists(s, taskID) {
-		writeErr(w, http.StatusForbidden, "无权访问该任务")
-		return
+	raw := strings.TrimSpace(r.URL.Query().Get("taskId"))
+	listAll := raw == "" || strings.EqualFold(raw, "all") || raw == "0"
+	var taskID int64
+	if !listAll {
+		v, err := gzTaskID(raw)
+		if err != nil {
+			writeErr(w, gzErrorStatus(err), gzPublicError(err))
+			return
+		}
+		if !gzTaskExists(s, v) {
+			writeErr(w, http.StatusForbidden, "无权访问该任务")
+			return
+		}
+		taskID = v
 	}
 	pg := s.m.PG()
 	if pg == nil {
 		writeErr(w, http.StatusServiceUnavailable, "数据库不可用")
 		return
 	}
-	records, err := pg.ListGodzillaRecords(r.Context(), taskID, 0)
+	var (
+		records []*db.GodzillaRecord
+		err     error
+	)
+	if listAll {
+		records, err = pg.ListAllGodzillaRecords(r.Context(), 0)
+	} else {
+		records, err = pg.ListGodzillaRecords(r.Context(), taskID, 0)
+	}
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "连接记录读取失败")
 		return

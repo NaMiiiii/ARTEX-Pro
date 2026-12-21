@@ -102,7 +102,7 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	}
 
 	// AugmentTools appends extra to base without filtering base
-	combined, _, c2 := agent.AugmentTools(context.Background(), "planner", nil)
+	combined, _, c2 := agent.AugmentTools(context.Background(), "planner", nil, nil)
 	defer c2()
 	if !hasSkillTool(combined) {
 		t.Fatalf("AugmentTools should surface the Skill meta-tool")

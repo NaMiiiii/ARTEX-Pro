@@ -1,0 +1,19 @@
+# Sandbox overlay（可选）：与 docker-compose.yml 叠加使用，仅在启用会话任务沙箱时。
+# 为面板加入 runner-net（访问 runner）与 capture-net（录制代理链），不改动面板的
+# 数据/技能挂载、端口与命令；基础文件不叠加本文件时行为完全不变。
+services:
+  artex:
+    networks:
+      - default
+      - runner-net
+      # Traffic capture in sandbox mode: the chained task egress proxies reach
+      # the recording proxy (:8788) here, on an internal network of its own.
+      # The panel stays off egress-net, where every task proxy and any
+      # container an operator attaches would reach :8787 and :8788.
+      - capture-net
+
+networks:
+  runner-net:
+    internal: true
+  capture-net:
+    internal: true

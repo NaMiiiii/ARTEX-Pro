@@ -26,7 +26,7 @@ func TestFindingWorkflowSharedAssemblyAndSwitch(t *testing.T) {
 	for _, role := range []string{"worker", "planner", "mainagent", "auto", "pentest", "custom-agent"} {
 		for _, enabled := range []bool{false, true, false} {
 			on = enabled
-			out, def, cleanup := AugmentTools(t.Context(), role, []actool.CoreTool{ts.addFinding(), ts.addHint()})
+			out, def, cleanup := AugmentTools(t.Context(), role, []actool.CoreTool{ts.addFinding(), ts.addHint()}, nil)
 			cleanup()
 			system, _ := deferredSystem("USER CUSTOM PROMPT", def)
 			if !strings.HasPrefix(system[0], "USER CUSTOM PROMPT") {
@@ -60,7 +60,7 @@ func TestFindingWorkflowSharedAssemblyAndSwitch(t *testing.T) {
 	}
 	on = true
 	ToolResolve = func(context.Context, string, []actool.CoreTool) []actool.CoreTool { return nil }
-	out, def, cleanup := AugmentTools(t.Context(), "planner", []actool.CoreTool{ts.addFinding()})
+	out, def, cleanup := AugmentTools(t.Context(), "planner", []actool.CoreTool{ts.addFinding()}, nil)
 	defer cleanup()
 	if len(out) != 0 || def.FindingGuidance != "" {
 		t.Fatal("reintroduced disabled tool or its guidance")
@@ -100,7 +100,7 @@ func TestReportRuntimeGuidanceFollowsFinalPermissions(t *testing.T) {
 					}
 					return tools
 				}
-				tools, def, cleanup := AugmentTools(t.Context(), role, []actool.CoreTool{report, read})
+				tools, def, cleanup := AugmentTools(t.Context(), role, []actool.CoreTool{report, read}, nil)
 				cleanup()
 				system, _ := deferredSystem("USER CUSTOM PROMPT", def)
 				if !strings.HasPrefix(system[0], "USER CUSTOM PROMPT") {

@@ -177,6 +177,7 @@ func (s *Server) pgDeleteTask(w http.ResponseWriter, r *http.Request) {
 			delete(s.taskAgents, id)
 			s.taskAgentMu.Unlock()
 			deleted = true
+			s.destroyTaskSandbox(id) // best-effort, async, response unchanged
 			writeCommittedTaskDelete(w, result, err)
 			return
 		}
@@ -191,6 +192,7 @@ func (s *Server) pgDeleteTask(w http.ResponseWriter, r *http.Request) {
 	delete(s.taskAgents, id)
 	s.taskAgentMu.Unlock()
 	deleted = true
+	s.destroyTaskSandbox(id) // best-effort, async, response unchanged
 	writeJSON(w, 200, result)
 }
 

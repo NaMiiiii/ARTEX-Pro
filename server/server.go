@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wpsec/ARTEX-local/sandbox"
 	"io"
 	"log"
 	"net"
@@ -134,6 +135,10 @@ type Server struct {
 	archiveWake chan struct{}
 	archiveWG   sync.WaitGroup
 	side        *sideQuestionState
+
+	// sandboxClient is the panel's client for the task sandbox runner. Nil when
+	// ARTEX_SANDBOX is unset/off: tasks then run tools in the panel as before.
+	sandboxClient *sandbox.Client
 }
 
 // provEntry is a cached provider + its config for one LLM profile id.
@@ -170,10 +175,14 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		profChatAgents: map[int64]*agent.ChatAgent{},
 		provByProfile:  map[int64]*provEntry{},
 		taskAgents:     map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1)}
+	// Task sandbox (opt-in via ARTEX_SANDBOX=required); no-op otherwise.
+	s.initSandbox()
 	// Jmg 生成 Bridge 注入：agent 包定义接口，此处注入 server 实现（与 ToolResolve 回调同构）
 	agent.SetJmgBridge(&jmgBridgeImpl{s: s})
 	// 哥斯拉会话 Bridge 注入：与 Jmg 同构，复用 HTTP API 的会话注册表与资产边界。
 	agent.SetGodzillaBridge(&godzillaBridgeImpl{s: s})
+	// 任务级测试凭据 Bridge 注入：agent 工具与服务端 HTTP 接口共用同一仓储与静态加密。
+	agent.SetTaskCredentialBridge(&taskCredentialBridgeImpl{s: s})
 	s.cyberspace = newCyberspaceSearch(m.pg, dataDir)
 	// docx-report 等 MCP 通过 ${ARTEX_MCP_SECRET_UI_TOKEN} 引用界面凭据：
 	// 每次连接时现场签发 7 天 JWT，避免在 DB/进程 env 里存放长期凭据。
@@ -737,9 +746,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/security/skills/{id}", s.securitySkillUpdate)
 	mux.HandleFunc("DELETE /api/security/skills/{id}", s.securitySkillDelete)
 
-	// 安全管理 → webshell管理：哥斯拉有状态会话（JWT 保护，auth.go 仅放行 /api/auth/* 与 /api/health）
+	// 安全管理 → 内网作战：哥斯拉有状态会话（JWT 保护，auth.go 仅放行 /api/auth/* 与 /api/health）
 	mux.HandleFunc("GET /api/security/godzilla/options", s.gzOptions)
 	mux.HandleFunc("GET /api/security/godzilla/health", s.gzHealth)
+	mux.HandleFunc("GET /api/security/intranet/topology", s.intranetTopology)
 	mux.HandleFunc("POST /api/security/godzilla/generate", s.gzGenerate)
 	mux.HandleFunc("GET /api/security/godzilla/artifacts/{id}", s.gzGenerateDownload)
 	mux.HandleFunc("POST /api/security/godzilla/sessions", s.gzSessionOpen)
@@ -797,6 +807,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/task-archives/delete/batch", s.deleteTaskArchivesBatch)
 	mux.HandleFunc("GET /api/tasks/{id}/coverage", s.taskCoverage)
 	mux.HandleFunc("GET /api/tasks/{id}/coverage-graph", s.taskCoverageGraph)
+	mux.HandleFunc("GET /api/tasks/{id}/credentials", s.listTaskCredentials)
+	mux.HandleFunc("POST /api/tasks/{id}/credentials", s.addTaskCredential)
+	mux.HandleFunc("DELETE /api/tasks/{id}/credentials/{cid}", s.deleteTaskCredential)
 	mux.HandleFunc("GET /api/tasks/{id}/asset-refs", s.taskAssetRefs)
 	mux.HandleFunc("POST /api/tasks/{id}/assets", s.attachTaskAssets)
 	mux.HandleFunc("DELETE /api/tasks/{id}/assets/{assetID}", s.detachTaskAsset)
@@ -1611,12 +1624,14 @@ type createTaskReq struct {
 	SeedFirstIntent      *bool    `json:"seed_first_intent,omitempty"` // 创建时直接下发一条种子意图(内容=描述+目标),让 worker 免等首轮 planner 直接开跑;省略/null=默认关闭,走标准先规划再执行。显式传 true 才开(CTF 常一 work 解决时可省掉开跑前的 planner 轮)。
 	CoverageEnabled      *bool    `json:"coverage_enabled,omitempty"`  // 资产覆盖度功能;省略/null=默认开(true)。false=关闭覆盖度计算/展示/自动累积范围+隐藏 add_task_scope/list_untested_assets。company 关联不受影响。
 	// InterceptRules 任务级资产拦截/允许规则(创建时录入,存 task_intercept_rules,不进全局表)。
-	InterceptRules                   []taskInterceptRuleReq `json:"intercept_rules,omitempty"`
-	RunWindow                        *db.TaskRunWindow      `json:"run_window,omitempty"`
-	CyberspaceProviderIDs            []string               `json:"cyberspace_provider_ids"`
-	CyberspaceSearchEnabled          bool                   `json:"cyberspace_search_enabled"`
-	CyberspaceAuthorizationConfirmed bool                   `json:"cyberspace_authorization_confirmed"`
-	CyberspaceAuthorizationScopes    []string               `json:"cyberspace_authorization_scopes,omitempty"`
+	InterceptRules []taskInterceptRuleReq `json:"intercept_rules,omitempty"`
+	// Credentials 任务级测试凭据（创建时录入，source 固定 user；先整体校验，任一条非法则整单 400 且不建任务）。
+	Credentials                      []taskCredentialReq `json:"credentials,omitempty"`
+	RunWindow                        *db.TaskRunWindow   `json:"run_window,omitempty"`
+	CyberspaceProviderIDs            []string            `json:"cyberspace_provider_ids"`
+	CyberspaceSearchEnabled          bool                `json:"cyberspace_search_enabled"`
+	CyberspaceAuthorizationConfirmed bool                `json:"cyberspace_authorization_confirmed"`
+	CyberspaceAuthorizationScopes    []string            `json:"cyberspace_authorization_scopes,omitempty"`
 }
 
 func validateCyberspaceAuthorization(description, goal string, confirmed bool, rawScopes []string) error {
@@ -1743,6 +1758,20 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "任务级拦截规则无效："+err.Error())
 		return
 	}
+	// 任务级测试凭据：先整体校验（规范化 + 拒绝掩码占位符），任一条非法即整单 400 且不建任务。
+	creds := make([]db.TaskCredentialInput, 0, len(req.Credentials))
+	for _, c := range req.Credentials {
+		in, cerr := normalizeTaskCredentialReq(c)
+		if cerr != nil {
+			writeErr(w, 400, "凭据无效（"+strings.TrimSpace(c.Domain)+"）："+cerr.Error())
+			return
+		}
+		creds = append(creds, in)
+	}
+	if len(creds) > 0 && !db.SecretsReady() {
+		writeErr(w, 500, "静态加密未就绪，暂时无法保存凭据")
+		return
+	}
 	t, err := s.m.CreateTaskWithOptions(req.Description, req.Goal, db.TaskCreateOptions{
 		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID,
 		SourceTaskIDs: sourceIDs, CompanyIDs: req.CompanyIDs, LLMProfileIDs: req.LLMProfileIDs,
@@ -1767,6 +1796,20 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[task] 新建任务 #%s «%s» 目标: %s", t.ID, req.Description, req.Goal)
+	// 任务级测试凭据：任务行提交后逐条落库（入参已整体预校验；密码在仓储层静态加密）。
+	if len(creds) > 0 {
+		taskNum, _ := strconv.ParseInt(t.ID, 10, 64)
+		for _, in := range creds {
+			if _, cerr := s.m.PG().UpsertTaskCredential(taskNum, in); cerr != nil {
+				// 凭据落库失败：回滚刚建的任务（级联删掉已写入的凭据），保持「任一失败即不建任务」。
+				if _, derr := s.m.DeleteTask(t.ID, DeleteTaskOptions{}); derr != nil {
+					log.Printf("[task] 凭据保存失败后回滚任务 #%s 出错: %v", t.ID, derr)
+				}
+				writeErr(w, 400, "保存凭据失败（"+in.Domain+"）："+cerr.Error())
+				return
+			}
+		}
+	}
 	// 共享的建后流程(seed + 种子意图 + 后台目标分解 + engine.Run),与 spawn_task 复用同一段。
 	// launchTask 内部异步,不阻塞 UI —— 目标分解在后台可见地进行。
 	s.launchTask(t, req.Description+" "+req.Goal, req.SeedFirstIntent != nil && *req.SeedFirstIntent)

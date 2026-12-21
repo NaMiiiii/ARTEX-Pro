@@ -132,6 +132,15 @@ func (s *Server) archiveTask(job *pgdb.TaskArchive) (runErr error) {
 	if err := s.drainTaskSideQuestions(drainCtx, taskID); err != nil {
 		return err
 	}
+	// Task sandbox: no worker may keep the task directory mounted while the
+	// archive packages it. Best-effort and logged; archive result is unchanged.
+	if s.sandboxClient != nil {
+		delCtx, delCancel := context.WithTimeout(s.ctx, 30*time.Second)
+		if _, delErr := s.sandboxClient.Delete(delCtx, taskID); delErr != nil {
+			log.Printf("[sandbox] archive task %s: destroy sandbox: %v", taskID, delErr)
+		}
+		delCancel()
+	}
 	task, err := s.m.pg.GetTask(job.TaskID)
 	if err != nil {
 		return err

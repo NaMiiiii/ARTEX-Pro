@@ -365,8 +365,17 @@ func (t *ToolSet) graphOverview() actool.CoreTool {
 // graph_overview tool and the planner's wake-up prompt (which pre-injects it so
 // the model needn't spend a turn calling the tool — every plan round starts with
 // an empty context and always needs this first).
-func (t *ToolSet) graphOverviewData() map[string]any {
+func (t *ToolSet) graphOverviewData() map[string]any { return t.graphOverviewDataFor(true) }
+
+// graphOverviewDataFor 同 graphOverviewData；includePasswords=false 时凭据块只带元数据
+// （planner 用：密码不进入规划侧上下文与 LLM 请求）。
+func (t *ToolSet) graphOverviewDataFor(includePasswords bool) map[string]any {
 	out := map[string]any{}
+	// 任务级测试凭据（用户声明 + agent 登记）：只注入当前任务；空密码项带 instruction。
+	if creds := t.taskCredentialOverview(includePasswords); len(creds) > 0 {
+		out["task_credentials"] = creds
+		out["task_credentials_note"] = "当前任务的测试账号；认证测试优先复用匹配的账号，不要重复注册。password 为空的条目需要你先在目标系统注册该账号（强随机且唯一的密码），再调用 save_task_credential 记录；你新注册的账号一律用 save_task_credential 登记。"
+	}
 	// goals summary folded in so the planner needn't call list_goals each round.
 	goals, _ := t.ts.ListByKind(db.KindGoal, 100)
 	gsum := make([]map[string]any, 0, len(goals))

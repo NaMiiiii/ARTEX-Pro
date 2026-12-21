@@ -13,19 +13,37 @@ import { api } from "@/lib/api";
 import type { GodzillaRecord, GodzillaSession, IntranetSessionRow } from "@/lib/types";
 
 type Props = {
-  taskId: string;
   sessions: GodzillaSession[];
   records: GodzillaRecord[];
+  /** taskId → 任务名，用于「所属任务」列展示 */
+  taskNames: Record<string, string>;
+  /** 台账为空时的提示文案（按当前筛选范围区分） */
+  emptyText?: string;
   onChanged: () => void;
   onOpenWorkbench: (sessionId: string) => void;
 };
 
-/** 合并活跃会话与历史记录为台账行：活跃在前；记录若已被同名活跃会话覆盖则不重复展示。 */
+/** 台账唯一键：同一任务内的同一目标 + 载荷 + 加密器视为同一 shell；跨任务不合并。 */
+export function intranetRowKey(
+  taskId: string,
+  assetId: number,
+  url: string,
+  payload: string,
+  cryption: string,
+): string {
+  return `${taskId}|${assetId}|${url}|${payload}|${cryption}`;
+}
+
+/** 合并活跃会话与历史记录为台账行：活跃在前；记录若已被同键活跃会话覆盖则不重复展示。 */
 export function mergeRows(sessions: GodzillaSession[], records: GodzillaRecord[]): IntranetSessionRow[] {
-  const liveKeys = new Set(sessions.map((s) => `${s.assetId}|${s.targetUrl}|${s.payload}|${s.cryption}`));
+  const liveKeys = new Set(
+    sessions.map((s) => intranetRowKey(s.taskId, s.assetId, s.targetUrl, s.payload, s.cryption)),
+  );
   const rows: IntranetSessionRow[] = sessions.map((s) => ({
     active: true,
+    taskId: s.taskId,
     sessionId: s.sessionId,
+    owner: s.owner,
     assetId: s.assetId,
     targetUrl: s.targetUrl,
     payload: s.payload,
@@ -33,9 +51,10 @@ export function mergeRows(sessions: GodzillaSession[], records: GodzillaRecord[]
     createdAt: s.createdAt,
   }));
   for (const r of records) {
-    if (liveKeys.has(`${r.assetId}|${r.url}|${r.payload}|${r.cryption}`)) continue;
+    if (liveKeys.has(intranetRowKey(r.taskId, r.assetId, r.url, r.payload, r.cryption))) continue;
     rows.push({
       active: false,
+      taskId: r.taskId,
       recordId: r.id,
       assetId: r.assetId,
       targetUrl: r.url,
@@ -48,7 +67,7 @@ export function mergeRows(sessions: GodzillaSession[], records: GodzillaRecord[]
   return rows;
 }
 
-export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWorkbench }: Props) {
+export function SessionLedger({ sessions, records, taskNames, emptyText, onChanged, onOpenWorkbench }: Props) {
   const [busy, setBusy] = React.useState("");
   const [remarkTarget, setRemarkTarget] = React.useState<IntranetSessionRow | null>(null);
   const [remarkText, setRemarkText] = React.useState("");
@@ -57,6 +76,7 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
   const [probeState, setProbeState] = React.useState<Record<string, "alive" | "lost">>({});
   const [probing, setProbing] = React.useState("");
   const rows = mergeRows(sessions, records);
+  const taskNameOf = (id: string) => taskNames[id] ?? `任务 #${id}`;
 
   // 探活：basics 是只读打到目标的请求，即天然无害探针；10s 前端超时
   const probe = (row: IntranetSessionRow) => {
@@ -84,7 +104,7 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
     if (!row.sessionId) return;
     setBusy(row.sessionId);
     api
-      .godzillaSessionClose(row.sessionId, taskId)
+      .godzillaSessionClose(row.sessionId, row.taskId)
       .then(() => {
         toast.success("会话已断开（连接记录保留，可重连恢复）");
         onChanged();
@@ -97,7 +117,7 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
     if (!row.recordId) return;
     setBusy(row.recordId);
     api
-      .godzillaRecordConnect(row.recordId, taskId)
+      .godzillaRecordConnect(row.recordId, row.taskId)
       .then((r) => {
         toast.success(`重连成功：${r.sessionId}`);
         onChanged();
@@ -110,7 +130,7 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
   const saveRemark = () => {
     if (!remarkTarget?.recordId) return;
     api
-      .godzillaRecordRemark(remarkTarget.recordId, taskId, remarkText)
+      .godzillaRecordRemark(remarkTarget.recordId, remarkTarget.taskId, remarkText)
       .then(() => {
         toast.success("备注已保存");
         setRemarkTarget(null);
@@ -122,7 +142,7 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
   const doDelete = () => {
     if (!deleteTarget?.recordId) return;
     api
-      .godzillaRecordDelete(deleteTarget.recordId, taskId)
+      .godzillaRecordDelete(deleteTarget.recordId, deleteTarget.taskId)
       .then(() => {
         toast.success("连接记录已删除（生成的产物文件按任务目录保留）");
         setDeleteTarget(null);
@@ -134,7 +154,7 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
   if (rows.length === 0) {
     return (
       <div className="rounded-lg border border-dashed p-8 text-center">
-        <p className="text-muted-foreground text-sm">当前任务暂无会话与连接记录。</p>
+        <p className="text-muted-foreground text-sm">{emptyText ?? "暂无会话与连接记录。"}</p>
         <p className="mt-1 text-muted-foreground text-xs">
           通过右上角「生成 Webshell」生成马体并部署后，在此连接；或先在任务中添加可解析 URL
           的资产（须已挂载任务且任务范围覆盖其地址）。
@@ -146,10 +166,11 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[1040px] text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left text-muted-foreground text-xs">
               <th className="px-3 py-2 font-medium">状态</th>
+              <th className="px-3 py-2 font-medium">所属任务</th>
               <th className="px-3 py-2 font-medium">目标 / 资产</th>
               <th className="px-3 py-2 font-medium">payload / cryption</th>
               <th className="px-3 py-2 font-medium">备注</th>
@@ -159,13 +180,21 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.active ? row.sessionId : `r-${row.recordId}`} className="border-b last:border-b-0">
+              <tr
+                key={row.active ? `s-${row.sessionId}` : `r-${row.recordId}`}
+                className="border-b last:border-b-0"
+              >
                 <td className="px-3 py-2">
                   {row.active ? (
                     <div className="flex flex-wrap items-center gap-1">
                       <Badge className="bg-emerald-500/15 text-emerald-600" variant="secondary">
                         活跃
                       </Badge>
+                      {row.owner === "agent" ? (
+                        <Badge variant="outline" className="text-xs">
+                          Agent
+                        </Badge>
+                      ) : null}
                       {probeState[row.sessionId ?? ""] === "alive" ? (
                         <Badge className="bg-emerald-500/15 text-emerald-600" variant="secondary">
                           存活
@@ -176,6 +205,12 @@ export function SessionLedger({ taskId, sessions, records, onChanged, onOpenWork
                   ) : (
                     <Badge variant="secondary">历史</Badge>
                   )}
+                </td>
+                <td className="px-3 py-2">
+                  <div className="font-medium">#{row.taskId}</div>
+                  <div className="max-w-[160px] truncate text-muted-foreground text-xs">
+                    {taskNameOf(row.taskId)}
+                  </div>
                 </td>
                 <td className="max-w-[280px] px-3 py-2">
                   <div className="truncate font-mono">{row.targetUrl}</div>

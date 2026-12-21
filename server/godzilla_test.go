@@ -124,3 +124,50 @@ func TestGodzillaWorkerErrorMapping(t *testing.T) {
 		t.Fatalf("msg=%q", got)
 	}
 }
+
+func TestGodzillaSessionListIncludesAgentOwned(t *testing.T) {
+	idA, idU := "gz-test-agent-owner", "gz-test-ui-owner"
+	gzSessions.Lock()
+	gzSessions.items[idA] = gzSessionMeta{ID: idA, Owner: gzOwnerAgent, TaskID: 42, TargetURL: "http://127.0.0.1:18081/uploads/shell.jsp"}
+	gzSessions.items[idU] = gzSessionMeta{ID: idU, Owner: gzOwnerUI, TaskID: 42, TargetURL: "http://127.0.0.1:18082/waf/check"}
+	gzSessions.Unlock()
+	t.Cleanup(func() {
+		gzSessions.Lock()
+		delete(gzSessions.items, idA)
+		delete(gzSessions.items, idU)
+		gzSessions.Unlock()
+	})
+	s := &Server{}
+	w := httptest.NewRecorder()
+	s.gzSessionList(w, httptest.NewRequest(http.MethodGet, "/api/security/godzilla/sessions", nil))
+	body := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(body, idA) || !strings.Contains(body, idU) {
+		t.Fatalf("内网作战列表应同时包含 agent 与 ui 会话: code=%d body=%s", w.Code, body)
+	}
+	if !strings.Contains(body, `"owner":"agent"`) || !strings.Contains(body, `"owner":"ui"`) {
+		t.Fatalf("列表应返回 owner 来源字段: %s", body)
+	}
+}
+
+func TestGodzillaAgentSessionAuthorizableByUI(t *testing.T) {
+	id := "gz-test-agent-auth"
+	gzSessions.Lock()
+	gzSessions.items[id] = gzSessionMeta{ID: id, Owner: gzOwnerAgent, TaskID: 42}
+	gzSessions.Unlock()
+	t.Cleanup(func() {
+		gzSessions.Lock()
+		delete(gzSessions.items, id)
+		gzSessions.Unlock()
+	})
+	s := &Server{}
+	req := httptest.NewRequest(http.MethodGet, "/api/security/godzilla/sessions/"+id+"/basics?taskId=42", nil)
+	req.SetPathValue("id", id)
+	if _, err := s.gzAuthorizeSession(req, http.MethodGet); err != nil {
+		t.Fatalf("同一任务下操作员应可操作 agent 会话: %v", err)
+	}
+	reqBad := httptest.NewRequest(http.MethodGet, "/api/security/godzilla/sessions/"+id+"/basics?taskId=43", nil)
+	reqBad.SetPathValue("id", id)
+	if _, err := s.gzAuthorizeSession(reqBad, http.MethodGet); err == nil {
+		t.Fatal("跨任务访问 agent 会话应被拒绝")
+	}
+}

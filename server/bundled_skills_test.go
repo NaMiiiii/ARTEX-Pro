@@ -25,6 +25,7 @@ func TestBundledCoreSkillsLoad(t *testing.T) {
 		"authorized-pentest-router",
 		"conducting-internal-network-penetration-test",
 		"find-security-vulnerabilities-in-code",
+		"godzilla-intranet-ops",
 		"interpret-cyberspace-observations",
 		"owasp-top-10-testing",
 		"playwright-cli",
@@ -71,7 +72,7 @@ func TestBundledObservationSkillInvocation(t *testing.T) {
 	ctx := agent.WithRunInfo(t.Context(), agent.RunInfo{SessionID: sessionID})
 
 	for _, key := range []string{"worker", "pentest"} {
-		tools, _, cleanup := agent.AugmentTools(ctx, key, nil)
+		tools, _, cleanup := agent.AugmentTools(ctx, key, nil, nil)
 		cleanup()
 		for _, tool := range tools {
 			if tool.Name() == "Skill" && strings.Contains(tool.Prompt(), name) {
@@ -80,7 +81,7 @@ func TestBundledObservationSkillInvocation(t *testing.T) {
 		}
 	}
 
-	tools, deferred, cleanup := agent.AugmentTools(ctx, "auto", nil)
+	tools, deferred, cleanup := agent.AugmentTools(ctx, "auto", nil, nil)
 	defer cleanup()
 	input := json.RawMessage(`{"name":"interpret-cyberspace-observations"}`)
 	for _, tool := range tools {

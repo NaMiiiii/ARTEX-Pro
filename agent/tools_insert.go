@@ -794,14 +794,16 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// 完整资产模式保留原有工具链；wafw00f 自己再按任务授权快照校验 target。
 		tools = append(tools, t.wafw00fProbe())
 	}
-	// Jmg 载荷生成：纯生成、不连目标，handler 内部要求 taskID>0。
-	tools = append(tools, t.jmgGenerate())
+	// Jmg 载荷生成与哥斯拉普通 webshell 生成：纯生成、不连目标，handler 内部要求 taskID>0。
+	tools = append(tools, t.jmgGenerate(), t.godzillaGenerate())
 	// 哥斯拉会话能力：handler 内部逐条校验 NetworkRestricted / taskID / profile·target 授权。
 	// 高危的 exec/plugins 由工具目录默认解绑，需手动 opt-in。
 	tools = append(tools,
 		t.godzillaSessionOpen(), t.godzillaSessionClose(), t.godzillaFiles(),
 		t.godzillaExec(), t.godzillaSQL(), t.godzillaPlugins(),
 		t.godzillaRecords(), t.godzillaRecordConnect())
+	// 任务级测试凭据：登记/读取当前任务的测试账号（handler 内部要求任务上下文）。
+	tools = append(tools, t.saveTaskCredential(), t.listTaskCredentials())
 	return tools
 }
 

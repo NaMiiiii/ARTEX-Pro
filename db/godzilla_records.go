@@ -1,6 +1,6 @@
 package db
 
-// 安全管理 → webshell管理：哥斯拉连接记录持久化。
+// 安全管理 → 内网作战：哥斯拉连接记录持久化。
 // 成功建会话自动 upsert；列表不回显凭据，凭据仅供服务端一键重连取用。
 
 import (
@@ -13,20 +13,20 @@ import (
 
 // GodzillaRecord 是一条已保存的 webshell 连接记录（对应哥斯拉 GUI 的 shell 管理列表）。
 type GodzillaRecord struct {
-	ID            int64     `json:"id"`
-	TaskID        int64     `json:"task_id"`
-	AssetID       int64     `json:"asset_id"`
-	URL           string    `json:"url"`
-	Payload       string    `json:"payload"`
-	Cryption      string    `json:"cryption"`
-	Encoding      string    `json:"encoding"`
-	ProxyType     string    `json:"proxy_type"`
-	ProxyHost     string    `json:"proxy_host"`
-	ProxyPort     int       `json:"proxy_port"`
-	Suffix        string    `json:"suffix"`
-	Remark        string    `json:"remark"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID        int64     `json:"id"`
+	TaskID    int64     `json:"task_id"`
+	AssetID   int64     `json:"asset_id"`
+	URL       string    `json:"url"`
+	Payload   string    `json:"payload"`
+	Cryption  string    `json:"cryption"`
+	Encoding  string    `json:"encoding"`
+	ProxyType string    `json:"proxy_type"`
+	ProxyHost string    `json:"proxy_host"`
+	ProxyPort int       `json:"proxy_port"`
+	Suffix    string    `json:"suffix"`
+	Remark    string    `json:"remark"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 	// 凭据与连接参数仅在重连取用（GetGodzillaRecordForConnect），不进入任何列表响应。
 	pass        string
 	secretKey   string
@@ -123,6 +123,31 @@ func (d *DB) ListGodzillaRecords(ctx context.Context, taskID int64, limit int) (
 	}
 	rows, err := d.QueryContext(ctx, `SELECT `+godzillaRecordCols+`
 FROM godzilla_records WHERE task_id=$1 ORDER BY updated_at DESC, id DESC LIMIT $2`, taskID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*GodzillaRecord{}
+	for rows.Next() {
+		r, err := scanGodzillaRecord(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ListAllGodzillaRecords 返回所有仍存在任务的连接记录（按更新时间倒序，默认 200 条，上限 500）。
+// 已删除任务遗留的孤儿记录不返回（与 gzTaskExists 语义一致，避免展示无法操作的行）；不回显凭据。
+func (d *DB) ListAllGodzillaRecords(ctx context.Context, limit int) ([]*GodzillaRecord, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	rows, err := d.QueryContext(ctx, `SELECT `+godzillaRecordCols+`
+FROM godzilla_records
+WHERE EXISTS (SELECT 1 FROM tasks t WHERE t.id = godzilla_records.task_id AND t.deleted_at IS NULL)
+ORDER BY updated_at DESC, id DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}

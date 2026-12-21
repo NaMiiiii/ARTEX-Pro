@@ -117,8 +117,15 @@ public final class SessionApi {
         try {
             inited = shell.initShellOpertion();
         } catch (Throwable e) {
-            // initShellOpertion 失败分支会尝试弹 GUI 对话框，headless 下抛出异常。
-            throw Dto.bad("会话初始化失败（" + diagnose(e) + "）");
+            // initShellOpertion 失败分支会尝试弹 GUI 对话框，headless 下抛出 HeadlessException，
+            // 掩盖了真正的握手失败原因（载荷文件损坏或凭据不匹配）。
+            String diag = diagnose(e);
+            if (e instanceof java.awt.HeadlessException || diag.contains("HeadlessException")) {
+                throw Dto.bad("会话初始化失败：目标握手未通过（常见原因：上传的 webshell 文件被改写/损坏，"
+                        + "或 pass、secret_key、payload、cryption 与文件内嵌值不一致）；"
+                        + "请原样上传 godzilla_generate 返回的 artifact_path 文件后重试");
+            }
+            throw Dto.bad("会话初始化失败（" + diag + "）");
         }
         Cryption cryption = shell.getCryptionModule();
         Payload payload = shell.getPayloadModule();

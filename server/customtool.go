@@ -285,13 +285,16 @@ func (s *Server) buildCustomTool(t *db.Tool) actool.CoreTool {
 			return actool.Errorf("未知自定义工具类型: " + kind), nil
 		}
 	}
-	return actool.Build(actool.Spec{
+	base := actool.Build(actool.Spec{
 		Name: key, Description: t.Description, Schema: schema,
 		Permissions: func(context.Context, json.RawMessage, permission.Context) permission.Decision {
 			return permission.Allowed()
 		},
 		Run: run,
 	})
+	// Task sandbox: command/script tools can be re-bound to a task's TaskExec by
+	// AugmentTools (customtool_sandbox.go); with no sandbox the tool is unchanged.
+	return &sandboxBindableTool{CoreTool: base, s: s, kind: kind, key: key, execRaw: execRaw}
 }
 
 // hasSchemaProps reports whether raw is a JSON-Schema object with ≥1 property.

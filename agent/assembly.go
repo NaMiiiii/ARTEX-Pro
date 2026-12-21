@@ -36,7 +36,13 @@ var ToolAugment func(ctx context.Context, agentKey string) (extra []actool.CoreT
 // AugmentTools returns base plus the agent's visible skill/MCP tools, the
 // DeferredInfo, and a cleanup func the caller must defer (closes MCP clients).
 // Built-in base tools are kept as-is — never filtered (内置工具留代码层，不做可见性过滤).
-func AugmentTools(ctx context.Context, agentKey string, base []actool.CoreTool) ([]actool.CoreTool, DeferredInfo, func()) {
+//
+// texec is the task's execution backend. When non-nil, task execution tools
+// (Bash, shell_*, custom command/script tools) are re-bound to run in the task
+// sandbox; when nil (standalone conversations, non-task paths) the tool list is
+// returned untouched. This is the single interception point for sandbox
+// execution; callers pass their task's TaskExec explicitly.
+func AugmentTools(ctx context.Context, agentKey string, base []actool.CoreTool, texec TaskExec) ([]actool.CoreTool, DeferredInfo, func()) {
 	var (
 		def     DeferredInfo
 		cleanup = func() {}
@@ -61,6 +67,9 @@ func AugmentTools(ctx context.Context, agentKey string, base []actool.CoreTool) 
 		out = ToolResolve(ctx, agentKey, out)
 	}
 	out, def.FindingGuidance = findingWorkflowTools(agentKey, out)
+	// Sandbox routing: only tools that execute task code are re-bound; with a
+	// nil texec the list is returned unchanged (standalone conversations).
+	out = bindTaskTools(out, texec)
 	for i, t := range out {
 		out[i] = guardPanic(t)
 	}

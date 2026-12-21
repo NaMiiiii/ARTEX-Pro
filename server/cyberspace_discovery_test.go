@@ -473,7 +473,7 @@ WHERE exploration_id=$1 AND kind='intent' AND payload->>'source'='cyberspace_sea
 		}
 	})
 	workerCtx := agent.WithRunInfo(t.Context(), agent.RunInfo{SessionID: sessionID, TaskID: created.ID})
-	workerTools, _, cleanup := agent.AugmentTools(workerCtx, "worker", nil)
+	workerTools, _, cleanup := agent.AugmentTools(workerCtx, "worker", nil, nil)
 	defer cleanup()
 	var loadedSkill bool
 	backendToolsVisible := map[string]bool{}
