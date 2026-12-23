@@ -8,19 +8,29 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import type { GodzillaRecord, GodzillaSession, IntranetSessionRow } from "@/lib/types";
+import type { GodzillaOptions, GodzillaRecord, GodzillaSession, IntranetSessionRow } from "@/lib/types";
+
+import { RecordEditDialog } from "./RecordEditDialog";
 
 type Props = {
   sessions: GodzillaSession[];
   records: GodzillaRecord[];
+  /** 载荷/加密器选项，供编辑弹窗下拉复用 */
+  options: GodzillaOptions | null;
   /** taskId → 任务名，用于「所属任务」列展示 */
   taskNames: Record<string, string>;
   /** 台账为空时的提示文案（按当前筛选范围区分） */
   emptyText?: string;
   onChanged: () => void;
   onOpenWorkbench: (sessionId: string) => void;
+};
+
+type EditTarget = {
+  recordId: string;
+  taskId: string;
+  /** 活跃行对应的会话；保存并重连成功后先断开旧会话 */
+  activeSessionId?: string;
 };
 
 /** 台账唯一键：同一任务内的同一目标 + 载荷 + 加密器视为同一 shell；跨任务不合并。 */
@@ -67,16 +77,22 @@ export function mergeRows(sessions: GodzillaSession[], records: GodzillaRecord[]
   return rows;
 }
 
-export function SessionLedger({ sessions, records, taskNames, emptyText, onChanged, onOpenWorkbench }: Props) {
+export function SessionLedger({ sessions, records, options, taskNames, emptyText, onChanged, onOpenWorkbench }: Props) {
   const [busy, setBusy] = React.useState("");
-  const [remarkTarget, setRemarkTarget] = React.useState<IntranetSessionRow | null>(null);
-  const [remarkText, setRemarkText] = React.useState("");
+  const [editTarget, setEditTarget] = React.useState<EditTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<IntranetSessionRow | null>(null);
   // 探活结果仅存页面态（与原版一致，不落库）；失败/超时一律按「失连」展示，不弹错误打断
   const [probeState, setProbeState] = React.useState<Record<string, "alive" | "lost">>({});
   const [probing, setProbing] = React.useState("");
   const rows = mergeRows(sessions, records);
   const taskNameOf = (id: string) => taskNames[id] ?? `任务 #${id}`;
+
+  // 活跃会话的完整配置保存在同键连接记录里（建会话成功后由服务端异步 upsert），编辑入口复用该记录。
+  const recordIdOf = (row: IntranetSessionRow): string => {
+    if (row.recordId) return row.recordId;
+    const key = intranetRowKey(row.taskId, row.assetId, row.targetUrl, row.payload, row.cryption);
+    return records.find((r) => intranetRowKey(r.taskId, r.assetId, r.url, r.payload, r.cryption) === key)?.id ?? "";
+  };
 
   // 探活：basics 是只读打到目标的请求，即天然无害探针；10s 前端超时
   const probe = (row: IntranetSessionRow) => {
@@ -127,16 +143,17 @@ export function SessionLedger({ sessions, records, taskNames, emptyText, onChang
       .finally(() => setBusy(""));
   };
 
-  const saveRemark = () => {
-    if (!remarkTarget?.recordId) return;
-    api
-      .godzillaRecordRemark(remarkTarget.recordId, remarkTarget.taskId, remarkText)
-      .then(() => {
-        toast.success("备注已保存");
-        setRemarkTarget(null);
-        onChanged();
-      })
-      .catch((e: Error) => toast.error(`保存备注失败：${e.message}`));
+  const openEdit = (row: IntranetSessionRow) => {
+    const recordId = recordIdOf(row);
+    if (!recordId) {
+      toast.error("连接记录尚未生成，请稍后刷新后再编辑");
+      return;
+    }
+    setEditTarget({
+      recordId,
+      taskId: row.taskId,
+      activeSessionId: row.active ? row.sessionId : undefined,
+    });
   };
 
   const doDelete = () => {
@@ -251,6 +268,18 @@ export function SessionLedger({ sessions, records, taskNames, emptyText, onChang
                         <Button
                           size="sm"
                           variant="ghost"
+                          disabled={!recordIdOf(row)}
+                          onClick={() => openEdit(row)}
+                          aria-label="编辑连接配置"
+                          title={
+                            recordIdOf(row) ? "编辑连接配置（同哥斯拉 shell 编辑）" : "连接记录尚未生成，请稍后刷新"
+                          }
+                        >
+                          <PencilIcon className="size-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
                           disabled={busy === row.sessionId}
                           onClick={() => disconnect(row)}
                           aria-label="断开会话"
@@ -272,11 +301,9 @@ export function SessionLedger({ sessions, records, taskNames, emptyText, onChang
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => {
-                            setRemarkTarget(row);
-                            setRemarkText(row.remark ?? "");
-                          }}
-                          aria-label="备注"
+                          onClick={() => openEdit(row)}
+                          aria-label="编辑连接配置"
+                          title="编辑连接配置（同哥斯拉 shell 编辑）"
                         >
                           <PencilIcon className="size-4" />
                         </Button>
@@ -293,29 +320,16 @@ export function SessionLedger({ sessions, records, taskNames, emptyText, onChang
         </table>
       </div>
 
-      {/* 备注对话框 */}
-      <Dialog open={!!remarkTarget} onOpenChange={(v) => !v && setRemarkTarget(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base">编辑备注</DialogTitle>
-          </DialogHeader>
-          <Textarea
-            value={remarkText}
-            onChange={(e) => setRemarkText(e.target.value)}
-            maxLength={500}
-            placeholder="最多 500 字符"
-            className="min-h-24"
-          />
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setRemarkTarget(null)}>
-              取消
-            </Button>
-            <Button size="sm" onClick={saveRemark}>
-              保存
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* 编辑连接配置（哥斯拉风格 shell 编辑） */}
+      <RecordEditDialog
+        open={!!editTarget}
+        onOpenChange={(v) => !v && setEditTarget(null)}
+        recordId={editTarget?.recordId ?? ""}
+        taskId={editTarget?.taskId ?? ""}
+        activeSessionId={editTarget?.activeSessionId}
+        options={options}
+        onSaved={onChanged}
+      />
 
       {/* 删除确认 */}
       <Dialog open={!!deleteTarget} onOpenChange={(v) => !v && setDeleteTarget(null)}>

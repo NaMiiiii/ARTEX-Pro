@@ -755,6 +755,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/security/godzilla/sessions", s.gzSessionOpen)
 	mux.HandleFunc("GET /api/security/godzilla/sessions", s.gzSessionList)
 	mux.HandleFunc("GET /api/security/godzilla/records", s.gzRecordList)
+	mux.HandleFunc("GET /api/security/godzilla/records/{id}", s.gzRecordGet)
 	mux.HandleFunc("PATCH /api/security/godzilla/records/{id}", s.gzRecordUpdate)
 	mux.HandleFunc("DELETE /api/security/godzilla/records/{id}", s.gzRecordDelete)
 	mux.HandleFunc("POST /api/security/godzilla/records/{id}/connect", s.gzRecordConnect)

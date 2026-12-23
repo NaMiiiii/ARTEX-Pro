@@ -65,6 +65,8 @@ import type {
   GodzillaPluginsResult,
   GodzillaRecord,
   GodzillaRecordConnectResult,
+  GodzillaRecordEdit,
+  GodzillaRecordUpdateRequest,
   GodzillaSession,
   GodzillaSessionOpenRequest,
   GodzillaSessionResult,
@@ -1680,6 +1682,15 @@ export const api = {
   godzillaRecords: (taskId = "") =>
     get<{ records: GodzillaRecord[] }>(
       `/security/godzilla/records${taskId ? `?taskId=${encodeURIComponent(taskId)}` : ""}`,
+    ),
+  godzillaRecord: (id: string, taskId: string) =>
+    get<{ record: GodzillaRecordEdit }>(
+      `/security/godzilla/records/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`,
+    ),
+  godzillaRecordUpdate: (id: string, taskId: string, body: GodzillaRecordUpdateRequest) =>
+    patch<{ updated: boolean }>(
+      `/security/godzilla/records/${encodeURIComponent(id)}?taskId=${encodeURIComponent(taskId)}`,
+      body,
     ),
   godzillaRecordRemark: (id: string, taskId: string, remark: string) =>
     patch<{ updated: boolean }>(

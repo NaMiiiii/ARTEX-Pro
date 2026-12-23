@@ -9,7 +9,12 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// ErrGodzillaRecordConflict 编辑后的唯一键（task_id,url,pass,payload,cryption）与其它记录重复。
+var ErrGodzillaRecordConflict = errors.New("已存在相同配置的连接记录")
 
 // GodzillaRecord 是一条已保存的 webshell 连接记录（对应哥斯拉 GUI 的 shell 管理列表）。
 type GodzillaRecord struct {
@@ -168,6 +173,42 @@ func (d *DB) UpdateGodzillaRecordRemark(ctx context.Context, taskID, id int64, r
 	res, err := d.ExecContext(ctx, `UPDATE godzilla_records SET remark=$3, updated_at=now()
 WHERE id=$2 AND task_id=$1`, taskID, id, strings.TrimSpace(remark))
 	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// UpdateGodzillaRecord 按记录 ID 覆盖连接配置与备注（会话编辑，对应哥斯拉 shell 编辑）。
+// 命中 0 行返回 sql.ErrNoRows；编辑后与其它记录唯一键重复返回 ErrGodzillaRecordConflict。
+func (d *DB) UpdateGodzillaRecord(ctx context.Context, taskID, id int64, in GodzillaRecordInput, remark string) error {
+	if taskID <= 0 || id <= 0 || strings.TrimSpace(in.URL) == "" || in.Pass == "" ||
+		in.SecretKey == "" || in.Payload == "" || in.Cryption == "" {
+		return errors.New("连接记录字段不完整")
+	}
+	if strings.TrimSpace(in.Encoding) == "" {
+		in.Encoding = "UTF-8"
+	}
+	if strings.TrimSpace(in.ProxyType) == "" {
+		in.ProxyType = "NO_PROXY"
+	}
+	res, err := d.ExecContext(ctx, `UPDATE godzilla_records SET
+    asset_id=$3, url=$4, pass=$5, secret_key=$6, payload=$7, cryption=$8, encoding=$9,
+    headers=$10, req_left=$11, req_right=$12, conn_timeout=$13, read_timeout=$14,
+    proxy_type=$15, proxy_host=$16, proxy_port=$17, suffix=$18, c2_profile_name=$19,
+    c2_profile_yaml=$20, remark=$21, updated_at=now()
+WHERE id=$2 AND task_id=$1`,
+		taskID, id, in.AssetID, in.URL, in.Pass, in.SecretKey, in.Payload, in.Cryption,
+		in.Encoding, in.Headers, in.ReqLeft, in.ReqRight, in.ConnTimeout, in.ReadTimeout,
+		in.ProxyType, in.ProxyHost, in.ProxyPort, in.Suffix, in.C2ProfileName, in.C2ProfileYaml,
+		strings.TrimSpace(remark))
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrGodzillaRecordConflict
+		}
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {

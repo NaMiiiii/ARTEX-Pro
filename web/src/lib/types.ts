@@ -2028,6 +2028,43 @@ export interface GodzillaRecord {
   updatedAt: string;
 }
 
+/** 连接记录编辑视图（编辑接口返回，含凭据与完整连接参数，供编辑弹窗回填）。 */
+export interface GodzillaRecordEdit extends GodzillaRecord {
+  pass: string;
+  secretKey: string;
+  headers: string;
+  reqLeft: string;
+  reqRight: string;
+  connTimeout: number;
+  readTimeout: number;
+  proxyHost: string;
+  proxyPort: number;
+  c2ProfileName: string;
+  c2ProfileYaml: string;
+}
+
+/** 编辑连接记录请求：缺省字段保持原值；目标变更只能通过 assetId（服务端重新解析 URL）。 */
+export interface GodzillaRecordUpdateRequest {
+  assetId?: number;
+  pass?: string;
+  secretKey?: string;
+  payload?: string;
+  cryption?: string;
+  encoding?: string;
+  headers?: string;
+  reqLeft?: string;
+  reqRight?: string;
+  connTimeout?: number;
+  readTimeout?: number;
+  proxyType?: string;
+  proxyHost?: string;
+  proxyPort?: number;
+  suffix?: string;
+  c2ProfileName?: string;
+  c2ProfileYaml?: string;
+  remark?: string;
+}
+
 /** 记录重连结果：会话建立响应 + recordId。 */
 export interface GodzillaRecordConnectResult extends GodzillaSessionResult {
   recordId?: string;

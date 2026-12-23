@@ -259,6 +259,7 @@ export default function IntranetPage() {
               <SessionLedger
                 sessions={visibleSessions}
                 records={visibleRecords}
+                options={options}
                 taskNames={taskOptions}
                 emptyText={taskFilter ? `任务「${filterLabel}」暂无会话与连接记录。` : "暂无会话与连接记录。"}
                 onChanged={loadLedger}
