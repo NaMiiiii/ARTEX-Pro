@@ -40,6 +40,7 @@ tools/godzilla-bridge/build/
 !/docs/2026-12-14-webshell管理使用说明.md
 !/docs/漏洞流量证据.md
 !/docs/2026-12-24-会话列表编辑功能说明.md
+!/docs/2026-12-24-探活与终端命令兼容修复说明.md
 
 # os
 .DS_Store

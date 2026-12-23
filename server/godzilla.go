@@ -131,7 +131,12 @@ func (w *gzWorker) call(ctx context.Context, method, path string, body []byte) (
 	}
 	resp, err := (&http.Client{Timeout: gzWorkerTimeout}).Do(req)
 	if err != nil {
-		w.reset()
+		// 调用方取消/超时（如前端探活 10s AbortController）不代表 worker 异常：
+		// 直接复位会杀掉共享 Java 进程并清空所有内存会话。仅在确认 worker
+		// 已不健康时复位，链路健康则保留会话池。
+		if ctx.Err() == nil && w.health() != "ok" {
+			w.reset()
+		}
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
