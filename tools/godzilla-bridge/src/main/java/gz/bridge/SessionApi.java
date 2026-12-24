@@ -337,11 +337,20 @@ public final class SessionApi {
         s.lock.lock();
         try {
             s.touch();
-            String output = s.payload.execCommand(command);
-            // 目标只允许绝对路径可执行文件时，裸命令会报 Cannot run program；
-            // 解析为绝对路径后重试一次，保持终端/AI 调用方式不变。
-            String resolved = retryWithAbsolutePath(s, command, output);
-            if (resolved != null) output = resolved;
+            // 哥斯拉 payload 的 execCommand 只做空白切分后 Runtime.exec(argv)，
+            // 不经过 shell：管道、重定向、引号、循环等语法会被当成普通参数；
+            // 含 shell 语法的命令先以单 token 脚本形式交给 /bin/sh 执行。
+            String output = null;
+            if (!s.payload.isWindows() && needsShell(command)) {
+                output = execViaShell(s, command);
+            }
+            if (output == null) {
+                output = s.payload.execCommand(command);
+                // 目标只允许绝对路径可执行文件时，裸命令会报 Cannot run program；
+                // 解析为绝对路径后重试一次，保持终端/AI 调用方式不变。
+                String resolved = retryWithAbsolutePath(s, command, output);
+                if (resolved != null) output = resolved;
+            }
             if (output != null && output.length() > MAX_OUTPUT_CHARS) {
                 output = output.substring(0, MAX_OUTPUT_CHARS) + "\n[输出已截断]";
             }
@@ -477,6 +486,44 @@ public final class SessionApi {
         return output != null && output.indexOf("Cannot run program") >= 0;
     }
 
+    /** 命令是否含 shell 语法，需要交给 /bin/sh 而不是直接 Runtime.exec(argv)。 */
+    private static boolean needsShell(String command) {
+        String c = command.trim();
+        if (c.length() == 0) return false;
+        // 引号/管道/重定向/分号/变量/通配符/子 shell：payload 按空白切参时都不会生效。
+        String metachars = "|&;<>$`()*?[]{}'\"\n\r";
+        for (int i = 0; i < c.length(); i++) {
+            if (metachars.indexOf(c.charAt(i)) >= 0) return true;
+        }
+        int split = 0;
+        while (split < c.length() && !Character.isWhitespace(c.charAt(split))) split++;
+        String head = c.substring(0, split);
+        return SHELL_KEYWORDS.indexOf(" " + head + " ") >= 0;
+    }
+
+    private static final String SHELL_KEYWORDS =
+            " for if while until case select do done then else elif fi esac function time ! { ";
+
+    /**
+     * 以 base64 单 token 把整条命令交给 /bin/sh -c，绕过 payload 的空白切参：
+     * echo${IFS}<base64>|base64${IFS}-d|/bin/sh 在目标 sh 中展开为
+     * echo <base64> | base64 -d | /bin/sh。失败时返回 null 由调用方走原路径。
+     */
+    private static String execViaShell(Session s, String command) {
+        String encoded = java.util.Base64.getEncoder().encodeToString(
+                command.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String line = "/bin/sh -c echo${IFS}" + encoded + "|base64${IFS}-d|/bin/sh";
+        try {
+            String out = s.payload.execCommand(line);
+            if (out == null || looksLikeExecFailure(out)) return null;
+            // sh 未按预期展开时通常回显原始 echo${IFS} 片段，此时退回原路径保留原始报错。
+            if (out.indexOf("echo${IFS}") >= 0) return null;
+            return out;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
     private static String summarize(String text) {
         if (text == null) return "";
         String oneLine = text.replace('\n', ' ').replace('\r', ' ').trim();
@@ -501,7 +548,9 @@ public final class SessionApi {
             String which = s.payload.execCommand("/usr/bin/which " + head);
             String resolved = firstAbsolutePath(which);
             if (resolved != null) {
-                return s.payload.execCommand(resolved + tail);
+                String out = s.payload.execCommand(resolved + tail);
+                // 解析结果不可执行时继续按目录列表尝试，避免把错误路径的报错当结果返回。
+                if (!looksLikeExecFailure(out)) return out;
             }
         } catch (Throwable ignored) {
             // which 不可用或失败，继续按常见目录尝试。
@@ -521,9 +570,14 @@ public final class SessionApi {
         if (output == null) return null;
         for (String line : output.split("\\r?\\n")) {
             String value = line.trim();
-            int sp = value.indexOf(' ');
-            if (sp >= 0) value = value.substring(0, sp);
-            if (value.startsWith("/") && !looksLikeExecFailure(value)) return value;
+            if (value.length() == 0) continue;
+            // which 未命中时 CentOS 的 /usr/bin/which 以 $0 为前缀输出
+            // "/usr/bin/which: no xxx in (...)"，按空格截断会把 "/usr/bin/which:"
+            // 误判成可执行路径，进而报 Cannot run program "/usr/bin/which:"。
+            // 只接受整行就是干净绝对路径的输出。
+            if (value.indexOf(' ') >= 0 || value.indexOf('\t') >= 0) continue;
+            if (value.indexOf(':') >= 0 || value.indexOf("Cannot run program") >= 0) continue;
+            if (value.startsWith("/")) return value;
         }
         return null;
     }
