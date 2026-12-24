@@ -104,6 +104,10 @@ func (w *gzWorker) reset() {
 	}
 	w.baseURL = ""
 	w.startErr = nil
+	// worker 被终止或确认不可达时其内存会话全部失效，同步清空会话注册表避免幽灵会话。
+	gzSessions.Lock()
+	gzSessions.items = map[string]gzSessionMeta{}
+	gzSessions.Unlock()
 }
 
 func (w *gzWorker) shutdown() { w.reset() }
@@ -321,14 +325,15 @@ type gzSessionOpenRequest struct {
 }
 
 type gzSessionMeta struct {
-	ID        string
-	Owner     string
-	TaskID    int64
-	AssetID   int64
-	TargetURL string
-	Payload   string
-	Cryption  string
-	CreatedAt time.Time
+	ID          string
+	Owner       string
+	TaskID      int64
+	AssetID     int64
+	TargetURL   string
+	Payload     string
+	Cryption    string
+	CreatedAt   time.Time
+	Fingerprint string
 }
 
 var gzSessions = struct {
@@ -514,6 +519,9 @@ func (s *Server) gzSessionList(w http.ResponseWriter, r *http.Request) {
 		}
 		taskID = v
 	}
+	// Java worker 会话池空闲 30 分钟会自动回收；列表前以 worker 清单为准清理幽灵条目，
+	// 避免页面展示大量实际已失效的会话（点击探活才会逐个因 404 消失）。
+	gzPruneDeadSessions(r.Context())
 	gzSessions.RLock()
 	items := make([]map[string]any, 0)
 	for _, m := range gzSessions.items {
@@ -875,6 +883,16 @@ func (s *Server) gzDoSessionOpen(ctx context.Context, taskID int64, owner string
 	if owner == gzOwnerUI && targetURL == "" {
 		return meta, nil, gzBad("资产无法解析目标 URL")
 	}
+	fingerprint := gzSessionFingerprint(taskID, assetID, targetURL, req)
+	// 同一连接配置的并发建连（典型为多个 agent worker 同时重连同一条记录）串行执行，
+	// 命中存活会话直接复用，避免同一目标堆积大量重复会话。
+	unlock := gzLockOpen(fingerprint)
+	defer unlock()
+	if existing, out, reused, err := s.gzReuseSession(ctx, taskID, owner, fingerprint); err != nil {
+		return meta, nil, err
+	} else if reused {
+		return existing, out, nil
+	}
 	sessionID := gzNewSessionID(taskID, assetID, targetURL)
 	body, _ := json.Marshal(map[string]any{
 		"sessionId": sessionID, "targetUrl": targetURL, "assetIdVerified": true,
@@ -897,7 +915,8 @@ func (s *Server) gzDoSessionOpen(ctx context.Context, taskID int64, owner string
 		return meta, nil, errors.New("worker 响应无效")
 	}
 	meta = gzSessionMeta{ID: sessionID, Owner: owner, TaskID: taskID, AssetID: assetID,
-		TargetURL: targetURL, Payload: req.Payload, Cryption: req.Cryption, CreatedAt: time.Now()}
+		TargetURL: targetURL, Payload: req.Payload, Cryption: req.Cryption, CreatedAt: time.Now(),
+		Fingerprint: fingerprint}
 	gzSessions.Lock()
 	gzSessions.items[sessionID] = meta
 	gzSessions.Unlock()
@@ -989,6 +1008,154 @@ func gzNewSessionID(taskID, assetID int64, target string) string {
 	seed := fmt.Sprintf("%d:%d:%s:%d", taskID, assetID, target, time.Now().UnixNano())
 	sum := sha256.Sum256([]byte(seed))
 	return "gz-" + hex.EncodeToString(sum[:])[:16]
+}
+
+// gzSessionFingerprint 标识一组完整连接配置（含凭据与请求参数），仅存哈希值用于会话复用判定，
+// 不保存或输出明文凭据。
+func gzSessionFingerprint(taskID, assetID int64, targetURL string, req gzSessionOpenRequest) string {
+	h := sha256.New()
+	parts := []string{
+		strconv.FormatInt(taskID, 10), strconv.FormatInt(assetID, 10), targetURL,
+		req.Payload, req.Cryption, req.Pass, req.SecretKey,
+		req.Headers, req.ReqLeft, req.ReqRight, req.Encoding,
+		strconv.Itoa(req.ConnTimeout), strconv.Itoa(req.ReadTimeout),
+		req.ProxyType, req.ProxyHost, strconv.Itoa(req.ProxyPort),
+		req.Suffix, req.C2ProfileName, req.C2ProfileYaml,
+	}
+	for _, p := range parts {
+		_, _ = h.Write([]byte(p))
+		_, _ = h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+type gzOpenLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+var gzOpenLocks = struct {
+	sync.Mutex
+	items map[string]*gzOpenLock
+}{items: map[string]*gzOpenLock{}}
+
+func gzLockOpen(key string) func() {
+	gzOpenLocks.Lock()
+	lock := gzOpenLocks.items[key]
+	if lock == nil {
+		lock = &gzOpenLock{}
+		gzOpenLocks.items[key] = lock
+	}
+	lock.refs++
+	gzOpenLocks.Unlock()
+	lock.mu.Lock()
+	return func() {
+		lock.mu.Unlock()
+		gzOpenLocks.Lock()
+		lock.refs--
+		if lock.refs == 0 {
+			delete(gzOpenLocks.items, key)
+		}
+		gzOpenLocks.Unlock()
+	}
+}
+
+// gzReuseSession 在同任务同配置的已有会话中寻找可复用项；worker 校验存活后返回。
+// 若 worker 已不存在该会话或目标已失连，则清理本地条目并返回 reused=false 走新建流程。
+func (s *Server) gzReuseSession(ctx context.Context, taskID int64, owner, fingerprint string) (gzSessionMeta, map[string]any, bool, error) {
+	gzSessions.RLock()
+	var candidate gzSessionMeta
+	found := false
+	for _, m := range gzSessions.items {
+		if m.TaskID != taskID || m.Owner != owner || m.Fingerprint != fingerprint || m.Fingerprint == "" {
+			continue
+		}
+		if !found || m.CreatedAt.After(candidate.CreatedAt) {
+			candidate = m
+			found = true
+		}
+	}
+	gzSessions.RUnlock()
+	if !found {
+		return gzSessionMeta{}, nil, false, nil
+	}
+	data, status, err := gzWorkerInst.call(ctx, http.MethodGet,
+		"/session/"+url.PathEscape(candidate.ID)+"/basics", nil)
+	if err != nil {
+		// worker 链路异常时交由后续新建路径返回统一错误，但保留本地候选记录待下次同步判定。
+		return gzSessionMeta{}, nil, false, nil
+	}
+	if status == http.StatusOK {
+		var out struct {
+			BasicsInfo string `json:"basicsInfo"`
+			Error      string `json:"error"`
+		}
+		if json.Unmarshal(data, &out) == nil && out.Error == "" {
+			result := map[string]any{
+				"sessionId": candidate.ID,
+				"connected": true,
+				"reused":    true,
+				"payload":   candidate.Payload,
+				"cryption":  candidate.Cryption,
+			}
+			if out.BasicsInfo != "" {
+				result["basicsInfo"] = out.BasicsInfo
+			}
+			return candidate, result, true, nil
+		}
+	}
+	// 候选已失效（worker 已回收或目标失连）：清理本地记录，非 404 时顺手关闭 worker 残留会话。
+	gzSessions.Lock()
+	delete(gzSessions.items, candidate.ID)
+	gzSessions.Unlock()
+	if status != http.StatusNotFound {
+		_, _, _ = gzWorkerInst.call(ctx, http.MethodDelete, "/session/"+url.PathEscape(candidate.ID), nil)
+	}
+	return gzSessionMeta{}, nil, false, nil
+}
+
+// gzWorkerLiveSessions 查询 worker 内存中的会话 ID 集合；worker 不可达或响应异常时返回 ok=false。
+func gzWorkerLiveSessions(ctx context.Context) (map[string]bool, bool) {
+	gzWorkerInst.mu.Lock()
+	base := gzWorkerInst.baseURL
+	gzWorkerInst.mu.Unlock()
+	if base == "" {
+		// worker 尚未启动时不应仅为列会话而拉起 Java 进程；此时本地注册表也没有可清理项。
+		return nil, false
+	}
+	data, status, err := gzWorkerInst.call(ctx, http.MethodGet, "/session", nil)
+	if err != nil || status != http.StatusOK {
+		return nil, false
+	}
+	var payload struct {
+		Sessions []struct {
+			SessionID string `json:"sessionId"`
+		} `json:"sessions"`
+	}
+	if json.Unmarshal(data, &payload) != nil {
+		return nil, false
+	}
+	live := make(map[string]bool, len(payload.Sessions))
+	for _, s := range payload.Sessions {
+		live[s.SessionID] = true
+	}
+	return live, true
+}
+
+// gzPruneDeadSessions 以 worker 会话清单为准清理 Go 侧幽灵条目。
+func gzPruneDeadSessions(ctx context.Context) {
+	live, ok := gzWorkerLiveSessions(ctx)
+	if !ok {
+		return
+	}
+	gzSessions.Lock()
+	for id, meta := range gzSessions.items {
+		// 留出建连注册窗口：worker 清单快照之后才注册的新会话不能被误判为幽灵。
+		if !live[id] && time.Since(meta.CreatedAt) > 10*time.Second {
+			delete(gzSessions.items, id)
+		}
+	}
+	gzSessions.Unlock()
 }
 
 func gzTaskID(raw string) (int64, error) {

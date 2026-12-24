@@ -953,6 +953,9 @@ func (s *Server) intranetTopology(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	pg := s.m.PG()
 
+	// 先以 worker 实际会话清单清理幽灵条目，避免拓扑把已回收会话当活跃会话展示。
+	gzPruneDeadSessions(ctx)
+
 	// 1) 会话证据：活跃内存会话 + 历史连接记录。
 	var sessions []topoSession
 	taskSet := map[int64]bool{}
